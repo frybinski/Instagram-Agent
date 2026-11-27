@@ -60,8 +60,16 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         try:
             with get_engine().connect() as conn:
                 conn.execute(text("SELECT 1"))
+                alive = conn.scalar(
+                    text(
+                        "SELECT now() - last_run_at < interval '5 minutes' "
+                        "FROM worker_heartbeat WHERE name = 'heartbeat'"
+                    )
+                )
         except Exception as exc:
             return JSONResponse({"status": "error", "details": type(exc).__name__}, status_code=503)
+        if not alive:
+            return JSONResponse({"status": "error", "details": "worker"}, status_code=503)
         return JSONResponse({"status": "ok"})
 
     return app

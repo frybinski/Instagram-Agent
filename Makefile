@@ -26,7 +26,12 @@ css: .bin/tailwindcss
 	chmod +x $@
 
 dev: css
-	FAKE_MODE=1 DRY_RUN=1 uv run uvicorn postloop.main:app --reload --port 8000
+	# web, worker and CSS watcher together; Ctrl+C stops all three
+	trap 'kill 0' EXIT; \
+	.bin/tailwindcss -i $(CSS_IN) -o $(CSS_OUT) --watch & \
+	FAKE_MODE=1 DRY_RUN=1 uv run python -m postloop.worker & \
+	FAKE_MODE=1 DRY_RUN=1 uv run uvicorn postloop.main:app --reload --port 8000 & \
+	wait
 
 seed:
 	@echo "seed: nothing yet (M0-06)"

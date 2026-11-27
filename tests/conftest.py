@@ -1,7 +1,11 @@
+import asyncio
 import socket
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
+from procrastinate.testing import InMemoryConnector
+
+from postloop.jobs.app import queue
 
 _real_connect = socket.socket.connect
 
@@ -26,3 +30,10 @@ def no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) 
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
     yield
+
+
+@pytest.fixture
+def run_jobs() -> Iterator[Callable[[], None]]:
+    """Queue in memory: defer tasks as usual, call the returned function to run them all now."""
+    with queue.replace_connector(InMemoryConnector()) as q:
+        yield lambda: asyncio.run(q.run_worker_async(wait=False, install_signal_handlers=False))

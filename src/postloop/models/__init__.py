@@ -7,3 +7,6 @@ __all__ += ["FakeState"]
 from postloop.models.auth import LoginToken, UserSession  # noqa: E402
 
 __all__ += ["LoginToken", "UserSession"]
+from postloop.models.jobs import WorkerHeartbeat  # noqa: E402
+
+__all__ += ["WorkerHeartbeat"]

@@ -11,7 +11,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M0-02 | Datenbank-Grundlage | M0-01 | fertig | |
 | M0-03 | Ports und Attrappen | M0-02 | fertig | |
 | M0-04 | Anmeldung und Arbeitsbereiche | M0-03 | fertig | |
-| M0-05 | Worker und Warteschlange | M0-02 | offen | |
+| M0-05 | Worker und Warteschlange | M0-02 | fertig | |
 | M0-06 | Docker Compose und Demo-Daten | M0-03, M0-04, M0-05 | offen | |
 | M0-07 | Abschluss Meilenstein 0 | M0-01 bis M0-06 | offen | |
 | – | Prüfung M0 | M0-07 | offen | |

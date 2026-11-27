@@ -1,7 +1,7 @@
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, inspect
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session
 
 from postloop.db.audit import write_audit
@@ -11,7 +11,7 @@ from tests.integration.conftest import alembic_config, make_user, make_workspace
 
 # R4: tables without workspace_id (shared or login-related), see ARCHITEKTUR.md section 4.
 NO_WORKSPACE = {"workspace", "user", "login_token", "session", "model_preset", "model_price",
-                "fake_state", "alembic_version"}  # fmt: skip
+                "fake_state", "alembic_version", "worker_heartbeat"}  # fmt: skip
 
 
 def test_every_table_has_workspace_id(engine: Engine) -> None:
@@ -28,7 +28,14 @@ def test_migrations_match_models(engine: Engine) -> None:
 
     with engine.connect() as c:
         diff = compare_metadata(
-            MigrationContext.configure(c, opts={"compare_type": True}), Base.metadata
+            MigrationContext.configure(
+                c,
+                opts={
+                    "compare_type": True,
+                    "include_object": lambda o, n, t, r, c: not n.startswith("procrastinate_"),
+                },
+            ),
+            Base.metadata,
         )
     assert diff == []
 
@@ -54,6 +61,9 @@ def test_healthz_ok_and_fails_without_database(
 ) -> None:
     c = TestClient(create_app())
     monkeypatch.setattr("postloop.main.get_engine", lambda: engine)
+    with engine.begin() as conn:  # a live worker
+        conn.execute(text("DELETE FROM worker_heartbeat"))
+        conn.execute(text("INSERT INTO worker_heartbeat VALUES ('heartbeat', now())"))
     assert c.get("/healthz").json() == {"status": "ok"}
     dead = create_engine(
         "postgresql+psycopg://x:x@127.0.0.1:1/x", connect_args={"connect_timeout": 1}
