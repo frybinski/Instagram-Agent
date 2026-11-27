@@ -1,0 +1,100 @@
+# One command: `docker compose up`. Defaults are safe: fake adapters, nothing is really published.
+x-app: &app
+  build: .
+  environment: &env
+    APP_ENV: ${APP_ENV:-development}
+    FAKE_MODE: ${FAKE_MODE:-1}
+    DRY_RUN: ${DRY_RUN:-1}
+    DATABASE_URL: postgresql+psycopg://postloop:${DB_PASSWORD:-postloop}@db:5432/postloop
+    PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+    SECRET_KEY: ${SECRET_KEY:-change-me-dev-only}
+    MASTER_KEY: ${MASTER_KEY:-}
+    S3_ENDPOINT_URL: http://storage:9000
+    S3_BUCKET: ${S3_BUCKET:-postloop}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-postloop}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-postloop-secret}
+    SMTP_HOST: ${SMTP_HOST:-mailpit}
+    SMTP_PORT: ${SMTP_PORT:-1025}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-postloop@example.com}
+    META_APP_ID: ${META_APP_ID:-}
+    META_APP_SECRET: ${META_APP_SECRET:-}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postloop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postloop}
+      POSTGRES_DB: postloop
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postloop"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  storage:
+    image: minio/minio
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-postloop}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-postloop-secret}
+    volumes: [storage-data:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:  # runs once: schema, then demo data (the seed does nothing unless FAKE_MODE=1)
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m postloop.seed"
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  web:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      storage: {condition: service_healthy}
+    healthcheck:
+      # /healthz also needs the worker's heartbeat, so web turns healthy once both run
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      start_period: 60s
+      retries: 6
+
+  worker:
+    <<: *app
+    command: python -m postloop.worker
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}  # in production: the domain, Caddy then fetches HTTPS itself
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [web]
+    restart: unless-stopped
+
+  mailpit:  # local mailbox, only with `--profile dev` (http://localhost:8025)
+    image: axllent/mailpit
+    profiles: [dev]
+    ports: ["8025:8025"]
+
+volumes:
+  db-data:
+  storage-data:
+  caddy-data:

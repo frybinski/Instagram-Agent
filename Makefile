@@ -25,8 +25,8 @@ css: .bin/tailwindcss
 	curl -fsSL -o $@ https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-linux-x64
 	chmod +x $@
 
-dev: css
-	# web, worker and CSS watcher together; Ctrl+C stops all three
+dev: css migrate seed
+	@echo "web, worker and CSS watcher; Ctrl+C stops all three"
 	trap 'kill 0' EXIT; \
 	.bin/tailwindcss -i $(CSS_IN) -o $(CSS_OUT) --watch & \
 	FAKE_MODE=1 DRY_RUN=1 uv run python -m postloop.worker & \
@@ -34,7 +34,7 @@ dev: css
 	wait
 
 seed:
-	@echo "seed: nothing yet (M0-06)"
+	FAKE_MODE=1 uv run python -m postloop.seed
 
 migrate:
 	uv run alembic upgrade head
