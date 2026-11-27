@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t("login.title") }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">{{ t("login.title") }}</h1>
+<p class="mt-2">{{ t("login.intro") }}</p>
+{% if error %}<p class="mt-2 text-red-700" role="alert">{{ t(error) }}</p>{% endif %}
+<form method="post" action="/login" class="mt-4 space-y-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label class="block">{{ t("login.email") }}
+    <input type="email" name="email" required autocomplete="email" class="mt-1 block w-full rounded border p-3">
+  </label>
+  <button class="w-full rounded bg-stone-900 p-3 text-white min-h-11">{{ t("login.submit") }}</button>
+</form>
+{% endblock %}

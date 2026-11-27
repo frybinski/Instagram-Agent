@@ -54,3 +54,6 @@ select = ["E", "F", "I", "B", "UP", "TID", "DTZ"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Form"]

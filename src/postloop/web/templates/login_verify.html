@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-2xl font-bold">{{ t("login.verify.title") }}</h1>
+<form method="post" action="/login/verify" class="mt-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button class="w-full rounded bg-stone-900 p-3 text-white min-h-11">{{ t("login.verify.submit") }}</button>
+</form>
+{% endblock %}

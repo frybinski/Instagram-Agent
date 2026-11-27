@@ -1,0 +1,117 @@
+import re
+from collections.abc import Callable
+from datetime import timedelta
+
+from sqlalchemy import Engine, text
+
+from postloop.adapters.fake.basics import FakeClock, FakeMailer
+from tests.integration.conftest import Browser
+from tests.integration.isolation import WORKSPACE_ROUTES
+
+Factory = Callable[[], Browser]
+
+
+def owner(
+    browser: Factory, email: str = "inhaber@example.com", shop: str = "Blumenladen"
+) -> Browser:
+    b = browser()
+    b.login(email)
+    b.post("/welcome", name=shop)
+    return b
+
+
+def test_full_login_flow(browser: Factory) -> None:
+    b = browser()
+    assert b.c.get("/").headers["location"] == "/login"
+    b.login("neu@example.com")
+    assert b.c.get("/").headers["location"] == "/welcome"
+    b.post("/welcome", name="Blumenladen")
+    r = b.c.get("/")
+    assert r.status_code == 200 and "Blumenladen" in r.text and "neu@example.com" in r.text
+    assert b.post("/logout").status_code == 303
+    assert b.c.get("/").headers["location"] == "/login"
+
+
+def test_login_page_does_not_reveal_known_addresses(browser: Factory) -> None:
+    owner(browser, "bekannt@example.com")
+    b = browser()
+    a, c = (
+        b.post("/login", email="bekannt@example.com"),
+        b.post("/login", email="fremd@example.com"),
+    )
+    assert (a.status_code, a.text) == (c.status_code, c.text)
+
+
+def test_opening_link_does_not_use_it_up(browser: Factory, engine: Engine) -> None:
+    b = browser()
+    b.post("/login", email="x@example.com")
+    token = FakeMailer(engine).sent[-1].text.split("token=")[1].split()[0]
+    assert b.c.get(f"/login/verify?token={token}").status_code == 200
+    assert b.post("/login/verify", token=token).status_code == 303
+
+
+def test_used_and_expired_links(browser: Factory, engine: Engine, fake_clock: FakeClock) -> None:
+    b = browser()
+    b.post("/login", email="x@example.com")
+    token = FakeMailer(engine).sent[-1].text.split("token=")[1].split()[0]
+    assert b.post("/login/verify", token=token).status_code == 303
+    again = b.post("/login/verify", token=token)
+    assert again.status_code == 410 and "Link funktioniert nicht mehr" in again.text
+    b.post("/login", email="x@example.com")
+    token = FakeMailer(engine).sent[-1].text.split("token=")[1].split()[0]
+    fake_clock.advance(timedelta(minutes=16))
+    assert b.post("/login/verify", token=token).status_code == 410
+
+
+def test_csrf_is_required_for_writes(browser: Factory) -> None:
+    b = browser()
+    assert b.c.post("/login", data={"email": "a@example.com"}).status_code == 403
+    assert b.c.post("/login", data={"email": "a@example.com", "csrf_token": "x"}).status_code == 403
+    # HTMX style: token in the header
+    ok = b.c.post(
+        "/login", data={"email": "a@example.com"}, headers={"X-CSRF-Token": b.c.cookies["csrf"]}
+    )
+    assert ok.status_code == 200
+
+
+def test_login_attempts_are_limited(browser: Factory, engine: Engine) -> None:
+    b = browser()
+    for _ in range(8):
+        b.post("/login", email="spam@example.com")
+    assert len(FakeMailer(engine).sent) == 5
+
+
+def test_invite_roles_and_removal(browser: Factory) -> None:
+    o = owner(browser)
+    o.post("/team/invite", email="frei@example.com")
+    f = browser()
+    f.login("frei@example.com")  # invited users log in with the mailed link
+    assert "Blumenladen" in f.c.get("/").text
+    r = f.c.get("/team")  # owner-only page: friendly message, not a crash
+    assert r.status_code == 403 and "Das darf nur der Inhaber" in r.text
+    assert f.post("/team/invite", email="x@example.com").status_code == 403
+    page = o.c.get("/team").text
+    mid = re.search(r"/team/([0-9a-f-]{36})/remove", page).group(1)  # type: ignore[union-attr]
+    o.post(f"/team/{mid}/remove")
+    assert f.c.get("/").headers["location"] == "/welcome"  # no workspace left
+
+
+def test_switch_workspace_only_to_own(browser: Factory, engine: Engine) -> None:
+    a = owner(browser, "a@example.com", "Laden A")
+    owner(browser, "b@example.com", "Laden B")
+    with engine.connect() as c:
+        b_id = c.execute(text("select id from workspace where name='Laden B'")).scalar_one()
+    a.post("/switch", workspace_id=str(b_id))
+    assert "Laden A" in a.c.get("/").text  # foreign workspace ignored
+    assert "<select" not in a.c.get("/").text  # no switcher with a single workspace
+
+
+def test_workspaces_are_isolated(browser: Factory) -> None:
+    a = owner(browser, "a@example.com", "Laden Alpha")
+    b = owner(browser, "b@example.com", "Laden Beta")
+    b.post("/team/invite", email="beta-helfer@example.com")
+    for path in WORKSPACE_ROUTES:
+        body = a.c.get(path).text
+        assert (
+            "Laden Beta" not in body and "beta-helfer" not in body and "b@example.com" not in body
+        ), path

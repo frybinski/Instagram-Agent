@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{{ t("home.title") }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">{{ t("home.title") }}</h1>
-<p class="mt-2">{{ t("home.intro") }}</p>
+<h1 class="text-2xl font-bold">{{ auth.workspace.name }}</h1>
+<p class="mt-2">{{ t("home.hello", email=auth.user.email, shop=auth.workspace.name) }}</p>
+<p class="mt-2">{{ t("home.empty") }}</p>
+{% if auth.workspaces|length > 1 %}
+<form method="post" action="/switch" class="mt-4 flex gap-2">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <select name="workspace_id" class="rounded border p-3 min-h-11" aria-label="{{ t('nav.switch') }}">
+    {% for w in auth.workspaces %}<option value="{{ w.id }}" {{ "selected" if w.id == auth.workspace.id }}>{{ w.name }}</option>{% endfor %}
+  </select>
+  <button class="rounded border p-3 min-h-11">{{ t("nav.switch") }}</button>
+</form>
+{% endif %}
 {% endblock %}
