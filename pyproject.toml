@@ -15,6 +15,9 @@ dependencies = [
   "psycopg[binary]>=3.3.9",
   "alembic>=1.20.1",
   "procrastinate>=3.12.0",
+  "pillow>=11",
+  "pillow-heif>=0.22",
+  "boto3>=1.35",
 ]
 
 [dependency-groups]
@@ -24,6 +27,7 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
     "playwright==1.63.0",
+    "moto[s3]>=5",
 ]
 
 [build-system]
@@ -40,7 +44,7 @@ markers = ["live: calls real services; skipped by default"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["docs"]
+extend-exclude = ["docs", ".claude"]
 src = ["src", "tests"]
 
 [tool.ruff.lint]

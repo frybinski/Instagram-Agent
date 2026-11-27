@@ -7,3 +7,4 @@ __pycache__/
 .pytest_cache/
 src/postloop/web/static/app.css
 .fake-storage/
+.claude/worktrees/
