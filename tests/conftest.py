@@ -48,8 +48,15 @@ def no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) 
     yield
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def run_jobs() -> Iterator[Callable[[], None]]:
-    """Queue in memory: defer tasks as usual, call the returned function to run them all now."""
-    with queue.replace_connector(InMemoryConnector()) as q:
-        yield lambda: asyncio.run(q.run_worker_async(wait=False, install_signal_handlers=False))
+    """Queue in memory for every test: code defers tasks as usual, nothing runs by itself. Ask
+    for this fixture and call it to run everything that is waiting (and the periodic tasks)."""
+    connector = InMemoryConnector()
+    with queue.replace_connector(connector) as q:
+
+        def run() -> None:
+            asyncio.run(q.run_worker_async(wait=False, install_signal_handlers=False))
+            connector.notify_channels = []  # the stopped worker no longer listens for new jobs
+
+        yield run

@@ -5,12 +5,21 @@
 Periodic tasks find due work themselves and catch up on what was missed (ARCHITEKTUR.md section 9).
 """
 
+import logging
+import uuid
+
 from procrastinate import RetryStrategy
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from postloop.adapters.fake.state import State
+from postloop.config import get_settings
 from postloop.db.session import get_engine
 from postloop.jobs.app import queue
+from postloop.services import media
+from postloop.wiring import build_ports
+
+log = logging.getLogger(__name__)
 
 
 def beat(name: str = "heartbeat") -> None:
@@ -38,3 +47,29 @@ def echo_example(key: str, fail_first: int = 0) -> None:
     state.put(f"job:{key}", runs)
     if runs <= fail_first:
         raise RuntimeError(f"planned failure {runs}")
+
+
+def _tag(workspace_id: uuid.UUID, asset_id: uuid.UUID) -> None:
+    ports = build_ports(get_settings(), get_engine())
+    with Session(get_engine()) as db, db.begin():
+        media.tag_asset(db, ports.storage, ports.models, workspace_id, asset_id)
+
+
+# Deferred by the upload while its transaction may still be open: a picture that is not there
+# yet makes the job fail, and it tries again a few seconds later.
+@queue.task(name="tag_asset", retry=RetryStrategy(max_attempts=4, wait=3))
+def tag_asset(workspace_id: str, asset_id: str) -> None:
+    _tag(uuid.UUID(workspace_id), uuid.UUID(asset_id))
+
+
+@queue.periodic(cron="*/5 * * * *", periodic_id="tag_pending_assets")
+@queue.task(name="tag_pending_assets")
+def tag_pending_assets(timestamp: int) -> None:
+    """Catches up on pictures whose own job got lost or gave up."""
+    with Session(get_engine()) as db:
+        pending = media.untagged_assets(db)
+    for workspace_id, asset_id in pending:
+        try:
+            _tag(workspace_id, asset_id)
+        except Exception:  # one picture must not stop the rest; the next run tries it again
+            log.exception("tagging failed for picture %s", asset_id)

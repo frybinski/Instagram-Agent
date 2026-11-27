@@ -1,0 +1,136 @@
+import hashlib
+import uuid
+from collections.abc import Callable
+
+import pytest
+from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
+
+from postloop.adapters.fake.models import FakeModelGateway
+from postloop.jobs import tasks
+from postloop.jobs.app import queue
+from postloop.learning.schema import SCHEMA
+from postloop.models import MediaAsset
+from postloop.ports.types import TagRequest, TagResult
+from postloop.services import media
+from postloop.web.texts.de import TEXTS
+from tests.integration.conftest import Browser, make_workspace, picture
+from tests.integration.test_media import ids, member
+
+Factory = Callable[[], Browser]
+Run = Callable[[], None]
+PENDING = "Wird gerade erkannt"
+
+
+def rows(engine: Engine) -> list[tuple[str, str]]:
+    with engine.connect() as c:
+        found = c.execute(text("select origin, value from asset_tag order by origin"))
+        return [(origin, value) for origin, value in found]
+
+
+def picture_with_confidence(engine: Engine, low: bool) -> bytes:
+    """A picture the fake tagger is unsure (or sure) about."""
+    for shade in range(256):
+        data = picture((shade, 10, 10))
+        req = TagRequest(hashlib.sha256(data).hexdigest(), lambda: b"")
+        if (FakeModelGateway(engine).tag_image(uuid.uuid4(), req).confidence < 0.6) == low:
+            return data
+    raise AssertionError("no such picture")
+
+
+def test_uploaded_picture_is_tagged_by_its_job(browser: Factory, run_jobs: Run) -> None:
+    b = member(browser)
+    page = b.upload(("kerze.jpg", picture())).text
+    assert PENDING in page and "every 2s" in page  # the grid keeps asking until the tag is there
+    assert [j["task_name"] for j in queue.connector.jobs.values()] == ["tag_asset"]  # type: ignore[attr-defined]
+    run_jobs()
+    page = b.c.get("/media").text
+    assert PENDING not in page and "every 2s" not in page
+    assert any(TEXTS[f"schema.motif.{m}"] in page for m in SCHEMA["motif"])
+    assert "Ein Foto aus dem Shop." in b.c.get(f"/media/{ids(page)[0]}").text  # description
+
+
+def test_correction_stays_after_detecting_again(
+    browser: Factory, engine: Engine, run_jobs: Run
+) -> None:
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    ((_, model),) = rows(engine)
+    mine = next(m for m in SCHEMA["motif"] if m != model)
+    assert b.post(f"/media/{asset}/motif", motif=mine).status_code == 303
+    shown = f'value="{mine}" selected'
+    assert shown in b.c.get(f"/media/{asset}").text
+    assert b.post(f"/media/{asset}/retag").status_code == 303
+    assert rows(engine) == [("human", mine)]  # the model's row is gone until the job has run
+    assert PENDING not in b.c.get(f"/media/{asset}").text  # the user's tag is shown meanwhile
+    run_jobs()
+    assert rows(engine) == [("human", mine), ("model", model)]  # only the model's row was written
+    detail = b.c.get(f"/media/{asset}").text
+    assert shown in detail and "von dir festgelegt" in detail  # R9: the correction counts
+    with Session(engine) as db:
+        a = db.get_one(MediaAsset, uuid.UUID(asset))
+        tag = media.effective_tags(db, a.workspace_id, [a.id])[a.id]["motif"]
+        assert (tag.value, tag.origin, tag.please_check) == (mine, "human", False)
+
+
+def test_unsure_tags_ask_to_be_checked(browser: Factory, engine: Engine, run_jobs: Run) -> None:
+    b = member(browser)
+    b.upload(("unsicher.jpg", picture_with_confidence(engine, low=True)))
+    run_jobs()
+    assert "Bitte prüfen" in b.c.get("/media").text
+    b2 = member(browser, "zwei@example.com")
+    b2.upload(("sicher.jpg", picture_with_confidence(engine, low=False)))
+    run_jobs()
+    assert "Bitte prüfen" not in b2.c.get("/media").text
+
+
+def test_catch_up_job_tags_what_was_left_behind(browser: Factory, engine: Engine) -> None:
+    b = member(browser)
+    b.upload(("eins.jpg", picture("red")), ("zwei.jpg", picture("blue")))
+    queue.connector.reset()  # type: ignore[attr-defined]  # as if both jobs were lost
+    tasks.tag_pending_assets(0)
+    assert [origin for origin, _ in rows(engine)] == ["model", "model"]
+    tasks.tag_pending_assets(0)  # running again changes nothing
+    assert len(rows(engine)) == 2
+
+
+def test_job_for_a_picture_that_is_not_there_fails_so_it_is_retried() -> None:
+    with pytest.raises(LookupError):
+        tasks.tag_asset(str(uuid.uuid4()), str(uuid.uuid4()))
+
+
+def test_tagger_answers_outside_the_schema_are_refused(db: Session) -> None:
+    ws = make_workspace(db)
+    asset = MediaAsset(
+        workspace_id=ws.id, sha256="c" * 64, original_filename="x.jpg", source="upload",
+        jpeg_key="k", status="ready",
+    )  # fmt: skip
+    db.add(asset)
+    db.flush()
+
+    class Tagger(FakeModelGateway):
+        answer = TagResult("quatsch", 0.9, "x")
+
+        def tag_image(self, ws: uuid.UUID, req: TagRequest) -> TagResult:
+            return self.answer
+
+    tagger = Tagger(db.get_bind())  # type: ignore[arg-type]
+    for answer in (TagResult("quatsch", 0.9, "x"), TagResult("person", 1.7, "x")):
+        tagger.answer = answer
+        with pytest.raises(ValueError):
+            media.tag_asset(db, None, tagger, ws.id, asset.id)  # type: ignore[arg-type]
+
+
+def test_only_schema_values_and_only_own_pictures(
+    browser: Factory, engine: Engine, run_jobs: Run
+) -> None:
+    a = member(browser, "a@example.com", "Laden A")
+    asset = ids(a.upload(("a.jpg", picture())).text)[0]
+    run_jobs()
+    before = rows(engine)
+    assert a.post(f"/media/{asset}/motif", motif="quatsch").status_code == 404
+    b = member(browser, "b@example.com", "Laden B")
+    assert b.post(f"/media/{asset}/motif", motif="person").status_code == 404
+    assert b.post(f"/media/{asset}/retag").status_code == 404
+    assert rows(engine) == before

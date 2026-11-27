@@ -1,6 +1,8 @@
 import logging
 import re
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -13,6 +15,7 @@ from starlette.exceptions import HTTPException
 from postloop.config import Settings, get_settings
 from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
+from postloop.jobs.app import queue
 from postloop.web.csrf import verify_csrf
 from postloop.web.deps import SESSION_DAYS, Redirect
 from postloop.web.routes import auth, dev, media, team
@@ -38,7 +41,14 @@ logging.getLogger("uvicorn.access").addFilter(HideLoginSecret())
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="postloop", dependencies=[Depends(verify_csrf)])  # every write, every route
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        with queue.open():  # routes hand work to the worker (task.defer)
+            yield
+
+    # verify_csrf: every write on every route
+    app = FastAPI(title="postloop", dependencies=[Depends(verify_csrf)], lifespan=lifespan)
     app.state.engine = engine or get_engine()
     app.state.settings = settings
     secure = settings.public_base_url.startswith("https")

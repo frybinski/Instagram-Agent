@@ -15,6 +15,7 @@ from postloop.adapters.fake.instagram import (
 )
 from postloop.adapters.fake.state import State
 from postloop.adapters.system_clock import SystemClock
+from postloop.learning.schema import SCHEMA
 from postloop.ports import Clock, InstagramClient, Mailer, MediaSource, ModelGateway, Storage
 from postloop.ports.types import (
     ContainerRequest,
@@ -137,8 +138,9 @@ def test_instagram_container_error_and_expired_token(instagram: InstagramClient)
 
 
 def test_gateway(gateway: ModelGateway) -> None:
-    tag = gateway.tag_image(WS, TagRequest("abc"))
-    assert tag == gateway.tag_image(WS, TagRequest("abc")) and 0 <= tag.confidence <= 1
+    tag = gateway.tag_image(WS, TagRequest("abc", lambda: b""))
+    assert tag == gateway.tag_image(WS, TagRequest("abc", lambda: b"")) and 0 <= tag.confidence <= 1
+    assert tag.motif in SCHEMA["motif"] and tag.description
     draft = gateway.write_caption(WS, WriteRequest("Kerze"))
     assert "Kerze" in draft.text
     v = gateway.judge_caption(WS, JudgeRequest(draft.text))

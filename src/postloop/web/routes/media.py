@@ -5,6 +5,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from postloop.adapters.upload_source import UploadSource
+from postloop.jobs import tasks
+from postloop.learning.schema import SCHEMA
 from postloop.ports import SIGNED_LINK_TTL
 from postloop.ports.types import SourceRef
 from postloop.services import media
@@ -27,7 +29,14 @@ def _library(
     request: Request, auth: Auth, db: Session, ports: Ports, results: list[AddResult]
 ) -> HTMLResponse:
     assets = media.list_assets(db, auth.workspace.id)
-    return _render(request, "media.html", ports, auth=auth, assets=assets, results=results)
+    tags = media.effective_tags(db, auth.workspace.id, [a.id for a in assets])
+    return _render(
+        request, "media.html", ports, auth=auth, assets=assets, results=results, tags=tags
+    )
+
+
+def _tag_later(auth: Auth, asset_id: uuid.UUID) -> None:
+    tasks.tag_asset.defer(workspace_id=str(auth.workspace.id), asset_id=str(asset_id))
 
 
 @router.get("/media", response_class=HTMLResponse)
@@ -53,6 +62,9 @@ def upload(
     source = UploadSource(files)
     refs = [SourceRef("upload", ref) for ref in source.files]
     results = media.add_files(db, ports.storage, auth.workspace.id, source, refs, bool(together))
+    for r in results:
+        if r.asset and not r.duplicate:
+            _tag_later(auth, r.asset.id)
     if partial:  # the upload script sends one file per request and shows each answer
         return _render(request, "_upload_results.html", ports, results=results)
     return _library(request, auth, db, ports, results)
@@ -90,7 +102,40 @@ def detail(
     if asset is None:
         raise HTTPException(404)
     series = media.list_assets(db, auth.workspace.id, asset.series_id) if asset.series_id else []
-    return _render(request, "media_detail.html", ports, auth=auth, asset=asset, series=series)
+    return _render(
+        request,
+        "media_detail.html",
+        ports,
+        auth=auth,
+        asset=asset,
+        series=series,
+        motif=media.effective_tags(db, auth.workspace.id, [asset.id])[asset.id].get("motif"),
+        motifs=SCHEMA["motif"],
+    )
+
+
+@router.post("/media/{asset_id}/motif")
+def correct_motif(
+    asset_id: uuid.UUID,
+    motif: str = Form(),
+    auth: Auth = Depends(current_workspace),
+    db: Session = Depends(get_db, scope="function"),
+) -> RedirectResponse:
+    if not media.correct_motif(db, auth.workspace.id, asset_id, motif):
+        raise HTTPException(404)
+    return RedirectResponse(f"/media/{asset_id}", status_code=303)
+
+
+@router.post("/media/{asset_id}/retag")
+def retag(
+    asset_id: uuid.UUID,
+    auth: Auth = Depends(current_workspace),
+    db: Session = Depends(get_db, scope="function"),
+) -> RedirectResponse:
+    if not media.forget_model_tag(db, auth.workspace.id, asset_id):
+        raise HTTPException(404)
+    _tag_later(auth, asset_id)
+    return RedirectResponse(f"/media/{asset_id}", status_code=303)
 
 
 @router.post("/media/{asset_id}/delete")

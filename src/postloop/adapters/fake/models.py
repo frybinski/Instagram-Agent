@@ -3,8 +3,8 @@ from uuid import UUID
 
 from sqlalchemy import Engine
 
-from postloop.adapters.fake.instagram import MOTIFS
 from postloop.adapters.fake.state import State
+from postloop.learning.schema import SCHEMA
 from postloop.ports.types import (
     CaptionDraft,
     JudgeRequest,
@@ -37,7 +37,8 @@ class FakeModelGateway:
     def tag_image(self, ws: UUID, req: TagRequest) -> TagResult:
         self._count("tag_image")
         h = _h(req.image_sha256)
-        return TagResult({"motif": MOTIFS[h % len(MOTIFS)]}, confidence=0.5 + (h % 50) / 100)
+        motifs = SCHEMA["motif"]
+        return TagResult(motifs[h % len(motifs)], 0.5 + (h % 50) / 100, "Ein Foto aus dem Shop.")
 
     def write_caption(self, ws: UUID, req: WriteRequest) -> CaptionDraft:
         self._count("write_caption")

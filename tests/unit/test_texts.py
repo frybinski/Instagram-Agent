@@ -2,6 +2,7 @@ import ast
 import re
 from pathlib import Path
 
+from postloop.learning.schema import SCHEMA, text_key
 from postloop.web.texts.de import TEXTS
 
 FORBIDDEN = [
@@ -47,3 +48,9 @@ def test_every_used_key_exists() -> None:
     for f in SRC.rglob("*.py"):
         for key in _python_keys(f):
             assert key in TEXTS, f"{f.name}: missing text key {key}"
+
+
+def test_every_schema_value_has_a_german_word() -> None:
+    for feature, values in SCHEMA.items():
+        for value in values:
+            assert text_key(feature, value) in TEXTS

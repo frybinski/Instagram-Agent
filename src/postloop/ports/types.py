@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -87,12 +88,14 @@ class ContainerStatus:
 @dataclass(frozen=True)
 class TagRequest:
     image_sha256: str
+    load: Callable[[], bytes]  # the JPEG; called only by gateways that really look at the picture
 
 
 @dataclass(frozen=True)
 class TagResult:
-    tags: dict[str, str]
-    confidence: float
+    motif: str  # a value of SCHEMA["motif"]
+    confidence: float  # 0 to 1
+    description: str  # one or two factual sentences, the base for captions and alt text
 
 
 @dataclass(frozen=True)

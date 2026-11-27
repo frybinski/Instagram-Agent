@@ -3,16 +3,19 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from postloop.db.audit import write_audit
 from postloop.domain.errors import UserFacingError
 from postloop.domain.imaging import normalize, thumbnail
-from postloop.models import MediaAsset, MediaSeries
-from postloop.ports import MediaSource, Storage
-from postloop.ports.types import SourceRef
+from postloop.learning.schema import SCHEMA, VERSION
+from postloop.models import AssetTag, MediaAsset, MediaSeries
+from postloop.ports import MediaSource, ModelGateway, Storage
+from postloop.ports.types import SourceRef, TagRequest
+
+LOW_CONFIDENCE = 0.6  # below it the page asks the user to check the tag
 
 
 @dataclass
@@ -142,3 +145,115 @@ def delete_asset(
     )  # fmt: skip
     db.delete(asset)
     return True
+
+
+# --- tags ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Tag:
+    value: str
+    origin: str  # "human" or "model"
+    confidence: float | None
+
+    @property
+    def please_check(self) -> bool:
+        return self.origin == "model" and (self.confidence or 0) < LOW_CONFIDENCE
+
+
+def effective_tags(
+    db: Session, workspace_id: uuid.UUID, asset_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Tag]]:
+    """The one place that decides which tag counts (R9): the human's row, else the model's."""
+    rows = db.scalars(
+        select(AssetTag).where(
+            AssetTag.workspace_id == workspace_id,
+            AssetTag.asset_id.in_(asset_ids),
+            AssetTag.schema_version == VERSION,
+        )
+    )
+    out: dict[uuid.UUID, dict[str, Tag]] = {i: {} for i in asset_ids}
+    for row in rows:
+        if row.origin == "human" or row.feature not in out[row.asset_id]:
+            out[row.asset_id][row.feature] = Tag(row.value, row.origin, row.confidence)
+    return out
+
+
+def _set_tag(
+    db: Session, asset: MediaAsset, value: str, origin: str, confidence: float | None
+) -> None:
+    if value not in SCHEMA["motif"]:
+        raise ValueError(f"not a motif of schema {VERSION}: {value!r}")
+    row = db.scalar(
+        select(AssetTag).where(
+            AssetTag.asset_id == asset.id,
+            AssetTag.feature == "motif",
+            AssetTag.schema_version == VERSION,
+            AssetTag.origin == origin,
+        )
+    ) or AssetTag(
+        workspace_id=asset.workspace_id,
+        asset_id=asset.id,
+        feature="motif",
+        schema_version=VERSION,
+        origin=origin,
+    )
+    row.value, row.confidence = value, confidence
+    db.add(row)
+
+
+def tag_asset(
+    db: Session,
+    storage: Storage,
+    models: ModelGateway,
+    workspace_id: uuid.UUID,
+    asset_id: uuid.UUID,
+) -> None:
+    """Asks the tagger and writes the model's row only. Safe to run twice."""
+    asset = get_asset(db, workspace_id, asset_id)
+    if asset is None or asset.jpeg_key is None:
+        raise LookupError(f"no such picture (yet): {asset_id}")  # the job tries again
+    key = asset.jpeg_key
+    result = models.tag_image(workspace_id, TagRequest(asset.sha256, lambda: storage.get(key)))
+    if not 0 <= result.confidence <= 1:
+        raise ValueError(f"confidence out of range: {result.confidence!r}")
+    _set_tag(db, asset, result.motif, "model", result.confidence)
+    asset.description = result.description
+
+
+def correct_motif(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, value: str) -> bool:
+    """The user's correction: its own row, which re-tagging never touches (R9)."""
+    asset = get_asset(db, workspace_id, asset_id)
+    if asset is None or value not in SCHEMA["motif"]:
+        return False
+    _set_tag(db, asset, value, "human", None)
+    return True
+
+
+def forget_model_tag(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID) -> bool:
+    """Before "detect again": the picture counts as untagged by the model until the job ran."""
+    if get_asset(db, workspace_id, asset_id) is None:
+        return False
+    db.execute(
+        delete(AssetTag).where(
+            AssetTag.workspace_id == workspace_id,
+            AssetTag.asset_id == asset_id,
+            AssetTag.origin == "model",
+        )
+    )
+    return True
+
+
+def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """(workspace, picture) of ready pictures the model has not tagged yet, across workspaces:
+    only for the catch-up job, which then works on each one inside its workspace."""
+    tagged = select(AssetTag.asset_id).where(
+        AssetTag.origin == "model", AssetTag.schema_version == VERSION
+    )
+    rows = db.execute(
+        select(MediaAsset.workspace_id, MediaAsset.id)
+        .where(MediaAsset.status == "ready", MediaAsset.id.not_in(tagged))
+        .order_by(MediaAsset.created_at)
+        .limit(limit)
+    )
+    return [(ws, asset) for ws, asset in rows]

@@ -11,7 +11,8 @@
   <button class="w-full rounded bg-stone-900 p-3 text-white min-h-11">{{ t("media.upload.submit") }}</button>
 </form>
 <ul id="results" class="mt-4 space-y-2" aria-live="polite">{% include "_upload_results.html" %}</ul>
-<div id="grid" hx-get="/media" hx-select="#grid" hx-swap="outerHTML" hx-trigger="uploaded from:body">
+{# reloads itself after an upload, and every two seconds while a picture still waits for its tag #}
+<div id="grid" hx-get="/media" hx-select="#grid" hx-swap="outerHTML" hx-trigger="uploaded from:body{% for a in assets if not tags[a.id].motif %}{% if loop.first %}, every 2s{% endif %}{% endfor %}">
 {% if assets %}
 <form method="post" action="/media/series" class="mt-6">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -21,6 +22,8 @@
       <a href="/media/{{ a.id }}"><img src="{{ url(a.thumb_key) }}" alt="{{ a.original_filename }}" loading="lazy" class="aspect-square w-full rounded object-cover"></a>
       <input type="checkbox" name="asset_ids" value="{{ a.id }}" aria-label="{{ t('media.select', name=a.original_filename) }}" class="absolute left-1 top-1 size-6">
       {% if a.series_id %}<span class="absolute right-1 top-1 rounded bg-white px-1 text-xs">{{ t("media.series.badge") }}</span>{% endif %}
+      {% set motif = tags[a.id].motif %}
+      <span class="block truncate text-xs">{% if motif %}{{ schema_text("motif", motif.value) }}{% if motif.please_check %} · {{ t("media.tag.check") }}{% endif %}{% else %}{{ t("media.tag.pending") }}{% endif %}</span>
     </li>
     {% endfor %}
   </ul>
