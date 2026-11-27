@@ -4,8 +4,9 @@ Stand der offiziellen Dokumentation zu Anmeldung, Historie und Kennzahlen. **Kei
 es gibt noch keine Meta-App und kein verbundenes Konto. Alles hier stammt aus den Seiten unten; was die
 Dokumentation offen lässt oder widersprüchlich sagt, steht in Abschnitt 9 („Am echten Konto zu prüfen“).
 
-> **Anhalten vor M2-02.** Die Dokumentation widerspricht dem Plan beim Anmeldeweg (Abschnitt 8, Punkt 1).
-> Das berührt die Entscheidung „Instagram-Zugang“ aus `SPEC.md` Abschnitt 2. Der Auftraggeber entscheidet.
+> **Entschieden am 2026-11-27:** Die Dokumentation widersprach dem Plan beim Anmeldeweg (Abschnitt 8, Punkt 1).
+> Das Dashboard der neu angelegten App bietet nur „Unified Login“ und „Facebook Login“ an. Der Auftraggeber hat
+> Unified Login gewählt: `docs/adr/0005-instagram-zugang-unified-login.md`. Abschnitt 2 (Instagram Login) bleibt zum Nachlesen stehen.
 
 ## Quellen
 
@@ -233,7 +234,8 @@ Keine Abweichung: die Rechte für Kennzahlen, die neun Kennzahlen, die Verzöger
 
 Diese Punkte lässt die Dokumentation offen oder widersprüchlich. Sie gehören in die Übergabe von M2-02, M2-03 und M2-06.
 
-- Welche Einrichtung bietet das Dashboard einer neu angelegten App an: „API setup with Instagram login“, „API setup with Unified login“ oder beide?
+- ~~Welche Einrichtung bietet das Dashboard einer neu angelegten App an?~~ Geklärt am 2026-11-27 durch den Auftraggeber: „Unified Login“ und „Facebook Login“, nicht „Instagram Login“.
+- Wie sieht die Antwort des Code-Tauschs bei einem nicht ablaufenden Token aus: fehlt `expires_in`, oder ist es 0?
 - Liefert das Karussell als Ganzes Kennzahlen (Abschnitt 7)?
 - Kommen `caption` und `media_product_type` auch ohne Facebook Login?
 - Kommt die Liste aus `/children` in der Reihenfolge des Karussells?

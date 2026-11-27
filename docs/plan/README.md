@@ -113,7 +113,7 @@ und bei den drei Anbieter-Adaptern in M6-02. Zwei Pakete, die beide eine Migrati
 | vor M0 | Zweig `main` aus diesem Plan anlegen; entscheiden, ob Agenten Pull Requests öffnen sollen |
 | M0-06 | `docker compose up` einmal selbst ausführen, falls der Agent keinen Docker-Daemon hatte |
 | M1-05 | Anthropic-Konto mit Guthaben und Zugangsschlüssel (ADR 0003) |
-| vor M2-02 | Meta-App, professionelles Instagram-Konto, öffentlich erreichbare HTTPS-Adresse, `META_APP_ID`/`META_APP_SECRET` |
+| vor M2-02 | Meta-App mit Unified Login und Konfiguration (ADR 0005), Unternehmensportfolio, professionelles Instagram-Konto, öffentlich erreichbare HTTPS-Adresse, `META_APP_ID`/`META_APP_SECRET`/`META_CONFIG_ID` |
 | M2-06 | **Haltepunkt:** echtes Konto verbinden, Seite „Machbarkeit“ ansehen, über die Fortsetzung entscheiden |
 | M3-06 | E-Mail-Dienst für den Versand auswählen (kostenpflichtig → Entscheidung) |
 | M3-07 | einen Entwurf am eigenen Handy freigeben, ändern, verwerfen |

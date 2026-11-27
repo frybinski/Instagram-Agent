@@ -81,13 +81,13 @@ Vier Schnittstellen kapseln die Außenwelt:
 
 Für Instagram gelten diese Vorgaben, geprüft am 27.11.2026 in der Dokumentation zu Content Publishing und Media Insights:
 
-- **Anmeldung:** Business Login for Instagram mit den Rechten `instagram_business_basic`, `instagram_business_content_publish` und `instagram_business_manage_insights`.
+- **Anmeldung:** Unified Login (Facebook Login for Business) mit den Rechten `instagram_basic`, `instagram_content_publish` und `instagram_manage_insights`; Meta nimmt `instagram_manage_messages` zwingend dazu. Geändert am 27.11.2026 (`docs/adr/0005-instagram-zugang-unified-login.md`): Den zuvor genannten Weg „Business Login for Instagram“ bietet Meta neuen Apps nicht mehr an.
 - **Öffentliche URL:** Meta ruft jedes Bild selbst ab. Die App stellt dafür einen signierten Link mit kurzer Laufzeit bereit.
 - **Nur JPEG:** Die App wandelt jedes Bild beim Import um, auch HEIC vom iPhone, und wendet die EXIF-Drehung an.
 - **Ablauf:** Container anlegen, bei Karussells je Bild ein Container und ein Sammelcontainer mit höchstens 10 Elementen, dann veröffentlichen und den Status abfragen.
 - **Alt-Text:** Bildposts erhalten den Parameter `alt_text`.
 - **Verzögerung:** Kennzahlen können bis zu 48 Stunden nachlaufen.
-- **Token:** Der langlebige Token läuft ab. Ein täglicher Job erneuert ihn rechtzeitig.
+- **Token:** Der Token läuft in der gewählten Konfiguration nicht ab, kann aber ungültig werden. Ein täglicher Job prüft ihn und meldet sich, wenn neu verbunden werden muss.
 
 Für die Modelle gilt:
 
@@ -226,7 +226,7 @@ Diese Seiten liest der Agent vor der Umsetzung der jeweiligen Anbindung:
 - Meta: Content Publishing
 - Meta: Media Insights
 - Meta: App Review
-- Meta: Business Login for Instagram
+- Meta: Instagram API with Unified Login
 - Google: Drive-Scopes
 - OpenRouter: Entwicklerseite
 

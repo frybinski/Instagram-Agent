@@ -145,8 +145,9 @@ class MediaSource(Protocol):                            # Upload, Google Drive, 
     def fetch(self, ref: SourceRef) -> SourceFile: ...  # Bytes, Dateiname, Herkunft
 
 class InstagramClient(Protocol):
+    def login_url(self, state: str, redirect_uri: str) -> str: ...   # Anmeldeseite von Meta
     def exchange_code(self, code: str, redirect_uri: str) -> TokenBundle: ...
-    def refresh_token(self, token: str) -> TokenBundle: ...
+    def refresh_token(self, token: str) -> TokenBundle: ...          # prüft Token und Konto (ADR 0005)
     def get_account(self, token: str) -> Account: ...
     def list_media(self, token: str, after: str | None) -> MediaPage: ...
     def get_insights(self, token: str, media_id: str) -> InsightValues: ...   # fehlende Werte = None
@@ -162,6 +163,9 @@ class ModelGateway(Protocol):
     def list_models(self, ws: WorkspaceId, provider: Provider) -> list[ModelInfo]: ...
     def check_key(self, provider: Provider, secret: str) -> KeyCheck: ...
 ```
+
+Seit ADR 0005 (Unified Login) erhalten alle Aufrufe ab `list_media` zusätzlich die Konto-ID (`account_id`);
+die Umstellung der Signaturen erfolgt mit M2-03.
 
 `wiring.py` ist die einzige Stelle, die entscheidet, welche Implementierung gebaut wird. Der echte
 Instagram-Client verweigert den Bau, wenn `FAKE_MODE=1` ist; die Veröffentlichungsmethoden verweigern
@@ -249,7 +253,7 @@ Periodische Läufe finden fällige Arbeit selbst und holen Verpasstes nach.
 | Lauf | Takt | Aufgabe | Paket |
 |---|---|---|---|
 | `tag_pending_assets` | bei Upload, Nachlauf alle 5 min | Bilder taggen | M1-04 |
-| `refresh_instagram_tokens` | täglich | Tokens rechtzeitig erneuern, sonst E-Mail | M2-02 |
+| `refresh_instagram_tokens` | täglich | Token und Konto prüfen, bei Fehler Status und E-Mail (ADR 0005) | M2-02 |
 | `import_instagram` | bei Verbindung, dann täglich | Historie und neue Posts holen | M2-03 |
 | `run_caption_pipeline` | bei neuem Vorschlag, Nachlauf alle 5 min | Schreiber, Regelprüfung, Judge | M3-04 |
 | `notify_pending_approvals` | alle 15 min | gesammelte E-Mail über neue Entwürfe | M3-06 |
@@ -314,7 +318,7 @@ Namen sind festgelegt, damit alle Pakete dieselben verwenden. `.env.example` fü
 `APP_ENV`, `FAKE_MODE`, `DRY_RUN`, `DATABASE_URL`, `PUBLIC_BASE_URL`, `SECRET_KEY`, `MASTER_KEY`,
 `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`,
 `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`,
-`META_APP_ID`, `META_APP_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `OPERATOR_EMAILS`, `LOG_LEVEL`.
+`META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `OPERATOR_EMAILS`, `LOG_LEVEL`.
 
 ## 14. Tests
 
