@@ -1,0 +1,108 @@
+# Stand der Arbeitspakete
+
+Status: `offen` · `in Arbeit` · `fertig` · `blockiert` (mit Grund in der Notiz).
+Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde aus Prüfungen) werden im passenden Meilenstein angehängt.
+
+## M0 · Gerüst
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M0-01 | Projektgerüst und Werkzeuge | – | offen | |
+| M0-02 | Datenbank-Grundlage | M0-01 | offen | |
+| M0-03 | Ports und Attrappen | M0-02 | offen | |
+| M0-04 | Anmeldung und Arbeitsbereiche | M0-03 | offen | |
+| M0-05 | Worker und Warteschlange | M0-02 | offen | |
+| M0-06 | Docker Compose und Demo-Daten | M0-03, M0-04, M0-05 | offen | |
+| M0-07 | Abschluss Meilenstein 0 | M0-01 bis M0-06 | offen | |
+| – | Prüfung M0 | M0-07 | offen | |
+
+## M1 · Medienbibliothek
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M1-01 | Datenmodell Medien und echter Speicher | Prüfung M0 | offen | |
+| M1-02 | Bildumwandlung | Prüfung M0 | offen | parallel zu M1-01 möglich |
+| M1-03 | Upload und Bibliotheksseite | M1-01, M1-02 | offen | |
+| M1-04 | Tagging und Korrektur | M1-03, M0-05 | offen | |
+| M1-05 | Erster echter Modellzugang (OpenRouter) | M1-04 | offen | Risikopaket |
+| M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | offen | |
+| – | Prüfung M1 | M1-06 | offen | |
+
+## M2 · Instagram lesen
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M2-01 | Dokumentation gegenlesen | Prüfung M1 | offen | |
+| M2-02 | Instagram-Verbindung | M2-01, M1-05 | offen | braucht Meta-App |
+| M2-03 | Import der Historie | M2-02, M1-04 | offen | |
+| M2-04 | Score | Prüfung M1 (Modul), M2-03 (Service) | offen | |
+| M2-05 | Seite „Machbarkeit“ | M2-03, M2-04 | offen | |
+| M2-06 | Abschluss und Haltepunkt | M2-01 bis M2-05 | offen | |
+| – | Prüfung M2 | M2-06 | offen | |
+| – | **Haltepunkt: Entscheidung des Auftraggebers** | Prüfung M2 | offen | |
+
+## M3 · Texte und Freigabe
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M3-01 | Zustandsmaschine | Haltepunkt | offen | Risikopaket |
+| M3-02 | Markenprofil | Haltepunkt | offen | |
+| M3-03 | Regelprüfung | Haltepunkt | offen | |
+| M3-04 | Schreiber, Judge und Ablauf | M3-01, M3-02, M3-03, M1-05 | offen | |
+| M3-05 | Freigabeseite | M3-04 | offen | Risikopaket |
+| M3-06 | E-Mail-Benachrichtigung | M3-05 | offen | |
+| M3-07 | Abschluss Meilenstein 3 | M3-01 bis M3-06 | offen | |
+| – | Prüfung M3 | M3-07 | offen | |
+
+## M4 · Veröffentlichen
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M4-01 | Dokumentation gegenlesen | Prüfung M3 | offen | |
+| M4-02 | Bildauslieferung für Meta | M4-01, M1-02 | offen | |
+| M4-03 | Instagram-Client: Veröffentlichen | M4-01, M2-02 | offen | |
+| M4-04 | Veröffentlicher | M4-02, M4-03, M3-05 | offen | Risikopaket |
+| M4-05 | Termine und Probelauf in der Oberfläche | M4-04 | offen | |
+| M4-06 | Ende-zu-Ende-Test und Abschluss | M4-01 bis M4-05 | offen | |
+| – | Prüfung M4 | M4-06 | offen | |
+
+## M5 · Lernen
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M5-01 | Modell | Prüfung M4 | offen | Risikopaket |
+| M5-02 | Planung und Simulation | M5-01 | offen | Risikopaket |
+| M5-03 | Messung und Lernstand | Prüfung M4, M2-04 | offen | |
+| M5-04 | Planung im Betrieb | M5-02, M5-03 | offen | |
+| M5-05 | Wochenplan und „Was funktioniert“ | M5-04 | offen | |
+| M5-06 | Abschluss Meilenstein 5 | M5-01 bis M5-05 | offen | |
+| – | Prüfung M5 | M5-06 | offen | |
+
+## M6 · Einrichtung für Nicht-ITler
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M6-01 | Recherche: überwachter Ordner | Prüfung M5 | offen | kein Code |
+| M6-02a | Direkter Anbieter: Anthropic | Prüfung M5 | offen | parallel möglich |
+| M6-02b | Direkter Anbieter: OpenAI | Prüfung M5 | offen | parallel möglich |
+| M6-02c | Direkter Anbieter: Google | Prüfung M5 | offen | parallel möglich |
+| M6-03 | Voreinstellungen der KI | M6-02a bis M6-02c | offen | |
+| M6-04 | Zugangsschlüssel mit bebilderter Anleitung | M6-03 | offen | |
+| M6-05 | Verbindungsseite | Prüfung M5 | offen | |
+| M6-06 | Bilder aus Google Drive | Prüfung M5 | offen | braucht Google-Projekt |
+| M6-07 | Markenprofil-Vorschlag und Einrichtungsassistent | M6-04, M6-05, M3-02 | offen | |
+| M6-08 | App fürs Handy und Sprachprüfung | M6-07 | offen | |
+| M6-09 | Abschluss und Nutzertest | M6-01 bis M6-08 | offen | |
+| – | Prüfung M6 | M6-09 | offen | |
+
+## M7 · Betriebsreife
+
+| Paket | Titel | Voraussetzung | Status | Notiz |
+|---|---|---|---|---|
+| M7-01 | Backup und Wiederherstellung | Prüfung M6 | offen | |
+| M7-02 | Kosten | Prüfung M6 | offen | |
+| M7-03 | Export und Löschung | Prüfung M6 | offen | Risikopaket |
+| M7-04 | Unterlagen für Metas App-Prüfung | Prüfung M4 | offen | darf vorgezogen werden |
+| M7-05 | Härtung für den Betrieb | M7-01 bis M7-03 | offen | |
+| M7-06 | Abschluss | M7-01 bis M7-05 | offen | |
+| – | Prüfung M7 | M7-06 | offen | |
