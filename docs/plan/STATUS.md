@@ -43,7 +43,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M2-01 | Dokumentation gegenlesen | Prüfung M1 | fertig | Notiz `docs/api-notes/instagram-lesen.md`. **Angehalten:** Dokumentation widerspricht dem Plan beim Anmeldeweg; vor M2-02 entscheidet der Auftraggeber |
 | M2-02 | Instagram-Verbindung | M2-01, M1-05 | offen | braucht Meta-App |
 | M2-03 | Import der Historie | M2-02, M1-04 | offen | |
-| M2-04 | Score | Prüfung M1 (Modul), M2-03 (Service) | offen | |
+| M2-04 | Score | Prüfung M1 (Modul), M2-03 (Service) | in Arbeit | reiner Teil fertig (`learning/config.py`, `learning/scoring.py`, Tests); Migration `post_score` und Service folgen nach M2-03 |
 | M2-05 | Seite „Machbarkeit“ | M2-03, M2-04 | offen | |
 | M2-06 | Abschluss und Haltepunkt | M2-01 bis M2-05 | offen | |
 | – | Prüfung M2 | M2-06 | offen | |

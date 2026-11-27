@@ -1,5 +1,6 @@
 import ast
 import re
+import sys
 from pathlib import Path
 
 SRC = Path(__file__).parents[2] / "src/postloop"
@@ -40,6 +41,15 @@ def test_pure_modules_have_no_forbidden_imports() -> None:
                 assert not any(imp == b or imp.startswith(b + ".") for b in FORBIDDEN), (
                     f"{f}: {imp}"
                 )
+
+
+def test_learning_imports_only_the_standard_library_and_numpy() -> None:
+    # R10: the learning module runs without the rest of the application (M2-04).
+    for f in (SRC / "learning").rglob("*.py"):
+        for imp in _imports(f):
+            top = imp.split(".")[0]
+            assert top in sys.stdlib_module_names | {"numpy", "postloop"}, f"{f}: {imp}"
+            assert top != "postloop" or imp.startswith("postloop.learning"), f"{f}: {imp}"
 
 
 def test_database_session_is_committed_before_the_response() -> None:
