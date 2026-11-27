@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from moto import mock_aws
 from sqlalchemy import Engine
 
 from postloop.adapters.fake.basics import (
@@ -17,6 +18,9 @@ from postloop.adapters.fake.basics import (
 from postloop.adapters.fake.instagram import FakeInstagram
 from postloop.adapters.fake.models import FakeModelGateway
 from postloop.adapters.fake.state import State
+from postloop.adapters.storage_s3 import S3Storage
+from postloop.config import Settings
+from postloop.ports import Storage
 from tests.integration.conftest import db, engine  # noqa: F401  (fixtures)
 
 
@@ -34,9 +38,15 @@ def clock(request: pytest.FixtureRequest, engine: Engine) -> FakeClock:  # noqa:
     return c
 
 
-@pytest.fixture(params=["fake"])
-def storage(request: pytest.FixtureRequest, tmp_path: Path) -> FakeStorage:
-    return FakeStorage(tmp_path)
+@pytest.fixture(params=["fake", "s3"])
+def storage(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Storage]:
+    if request.param == "fake":
+        yield FakeStorage(tmp_path)
+        return
+    with mock_aws():  # S3 in memory, no network
+        s3 = S3Storage(Settings(s3_endpoint_url="", s3_access_key_id="k", s3_secret_access_key="s"))
+        s3.client.create_bucket(Bucket=s3.bucket)
+        yield s3
 
 
 @pytest.fixture(params=["fake"])

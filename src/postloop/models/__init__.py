@@ -10,3 +10,6 @@ __all__ += ["LoginToken", "UserSession"]
 from postloop.models.jobs import WorkerHeartbeat  # noqa: E402
 
 __all__ += ["WorkerHeartbeat"]
+from postloop.models.media import AssetTag, MediaAsset, MediaSeries  # noqa: E402
+
+__all__ += ["AssetTag", "MediaAsset", "MediaSeries"]

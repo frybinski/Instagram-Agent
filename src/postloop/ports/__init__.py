@@ -23,6 +23,8 @@ from postloop.ports.types import (
     WriteRequest,
 )
 
+SIGNED_LINK_TTL = timedelta(minutes=10)  # default lifetime of a link to a stored file
+
 
 class Clock(Protocol):
     def now(self) -> datetime: ...  # always UTC, timezone-aware
