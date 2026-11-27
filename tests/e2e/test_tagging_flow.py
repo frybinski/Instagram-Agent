@@ -1,7 +1,7 @@
 import threading
 from collections.abc import Callable
 
-from playwright.sync_api import Page
+from playwright.sync_api import FilePayload, Page
 
 from tests.e2e.conftest import sign_in
 from tests.e2e.mobile import assert_mobile_ok
@@ -49,13 +49,11 @@ def test_what_the_user_picks_while_waiting_is_not_reset(page: Page, base_url: st
     page.set_viewport_size({"width": 375, "height": 667})
     sign_in(page, base_url)
     page.goto(f"{base_url}/media")
-    page.set_input_files(
-        "input[name=files]",
-        [
-            {"name": f"kerze-{i}.jpg", "mimeType": "image/jpeg", "buffer": picture((i * 90, 0, 0))}
-            for i in range(2)
-        ],
-    )
+    chosen: list[FilePayload] = [
+        {"name": f"kerze-{i}.jpg", "mimeType": "image/jpeg", "buffer": picture((i * 90, 0, 0))}
+        for i in range(2)
+    ]
+    page.set_input_files("input[name=files]", chosen)
     page.click("#upload button")
     page.wait_for_selector("#grid >> text=Wird gerade erkannt")  # nothing tags them in this test
     page.check("#grid input[type=checkbox] >> nth=0")
