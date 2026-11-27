@@ -32,4 +32,4 @@ seed:
 	@echo "seed: nothing yet (M0-06)"
 
 migrate:
-	@echo "migrate: nothing yet (M0-02)"
+	uv run alembic upgrade head

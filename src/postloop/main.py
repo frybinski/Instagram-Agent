@@ -4,7 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
 
+from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
 from postloop.web.texts.de import t
 
@@ -29,7 +31,12 @@ def create_app() -> FastAPI:
         return templates.TemplateResponse(request, "error.html", {"err": err}, status_code=500)
 
     @app.get("/healthz")
-    def healthz() -> JSONResponse:  # M0-02 adds the database check
+    def healthz() -> JSONResponse:
+        try:
+            with get_engine().connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception as exc:
+            return JSONResponse({"status": "error", "details": type(exc).__name__}, status_code=503)
         return JSONResponse({"status": "ok"})
 
     @app.get("/", response_class=HTMLResponse)

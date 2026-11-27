@@ -8,7 +8,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | Paket | Titel | Voraussetzung | Status | Notiz |
 |---|---|---|---|---|
 | M0-01 | Projektgerüst und Werkzeuge | – | fertig | |
-| M0-02 | Datenbank-Grundlage | M0-01 | offen | |
+| M0-02 | Datenbank-Grundlage | M0-01 | fertig | |
 | M0-03 | Ports und Attrappen | M0-02 | offen | |
 | M0-04 | Anmeldung und Arbeitsbereiche | M0-03 | offen | |
 | M0-05 | Worker und Warteschlange | M0-02 | offen | |
