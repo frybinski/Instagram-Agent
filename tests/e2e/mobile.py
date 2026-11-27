@@ -3,12 +3,15 @@ each is visited as a logged-in owner of an empty workspace."""
 
 from playwright.sync_api import Page
 
-MOBILE_PAGES: list[str] = ["/", "/team"]
+MOBILE_PAGES: list[str] = ["/", "/team", "/gibt-es-nicht"]
 
 
-def assert_mobile_ok(page: Page, url: str) -> None:
+def assert_mobile_ok(page: Page, url: str | None = None) -> None:
+    """Checks `url`, or the page the browser is on (for pages that only a form leads to)."""
     page.set_viewport_size({"width": 375, "height": 667})
-    page.goto(url)
+    if url:
+        page.goto(url)
+    url = page.url
     width = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
     assert width[0] <= width[1], f"{url}: horizontal scrolling ({width})"
     for el in page.locator("button, nav a").all():

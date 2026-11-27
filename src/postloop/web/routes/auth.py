@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from postloop.db.audit import write_audit
 from postloop.domain.errors import UserFacingError
 from postloop.models import LoginToken, Membership, User, UserSession, Workspace
-from postloop.web.csrf import verify_csrf
 from postloop.web.deps import (
     SESSION_DAYS,
     Auth,
@@ -24,7 +23,7 @@ from postloop.web.templating import render
 from postloop.web.texts.de import t
 from postloop.wiring import Ports
 
-router = APIRouter(dependencies=[Depends(verify_csrf)])
+router = APIRouter()
 LINK_MINUTES = 15
 MAX_PER_EMAIL = 5  # per 15 minutes
 MAX_PER_IP = 20  # per hour

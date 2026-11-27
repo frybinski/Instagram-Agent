@@ -8,13 +8,12 @@ from sqlalchemy.orm import Session
 from postloop.db.audit import write_audit
 from postloop.domain.errors import UserFacingError
 from postloop.models import Membership, User
-from postloop.web.csrf import verify_csrf
 from postloop.web.deps import Auth, get_db, get_ports, require_role
 from postloop.web.routes.auth import issue_link, valid_email
 from postloop.web.templating import render
 from postloop.wiring import Ports
 
-router = APIRouter(dependencies=[Depends(verify_csrf)])
+router = APIRouter()
 owner = require_role("owner")
 
 

@@ -25,6 +25,10 @@ def test_login_create_workspace_and_see_overview(page: Page, base_url: str) -> N
     assert "Blumenladen" in page.inner_text("h1")
     for path in MOBILE_PAGES:
         assert_mobile_ok(page, base_url + path)
+    page.goto(f"{base_url}/login/verify")  # link without its secret
+    page.click("button")
+    assert "Da fehlt noch eine Angabe." in page.inner_text("h1")
+    assert_mobile_ok(page)
 
 
 def test_login_is_saved_before_the_answer_arrives(base_url: str, engine: Engine) -> None:  # noqa: F811

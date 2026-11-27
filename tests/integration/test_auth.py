@@ -1,4 +1,5 @@
 import re
+import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -173,3 +174,42 @@ def test_invite_checks_address_and_is_limited(browser: Factory, engine: Engine) 
         mid = re.search(r"/team/([0-9a-f-]{36})/remove", page).group(1)  # type: ignore[union-attr]
         o.post(f"/team/{mid}/remove")
     assert len([m for m in FakeMailer(engine).sent if m.to == "oft@example.com"]) == 5
+
+
+def test_every_writing_route_requires_csrf(app_factory: Callable[[], TestClient]) -> None:
+    client = app_factory()
+    client.get("/login")  # has the cookie, but sends no token
+    paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
+    writing = [
+        (method, path.replace("{membership_id}", str(uuid.uuid4())))
+        for path, operations in paths.items()
+        for method in operations
+        if method not in ("get", "head", "options")
+    ]
+    assert len(writing) >= 6
+    for method, path in writing:
+        assert "{" not in path, f"fill in the path parameter of {path} above"
+        assert client.request(method, path).status_code == 403, (method, path)
+
+
+def test_unknown_pages_and_incomplete_forms_show_the_error_page(browser: Factory) -> None:
+    b = browser()
+    for r, status, shown in (
+        (b.c.get("/gibt-es-nicht"), 404, "Diese Seite gibt es nicht."),
+        (b.c.get("/logout"), 405, "Diese Seite gibt es nicht."),  # exists only as POST
+        (b.post("/login/verify"), 422, "Da fehlt noch eine Angabe."),
+    ):
+        assert r.status_code == status and shown in r.text and "Zur Übersicht" in r.text
+        assert "text/html" in r.headers["content-type"]
+
+
+def test_owner_cannot_remove_members_of_another_workspace(browser: Factory, engine: Engine) -> None:
+    a = owner(browser, "a@example.com", "Laden A")
+    b = owner(browser, "b@example.com", "Laden B")
+    b.post("/team/invite", email="helfer@example.com")
+    with engine.connect() as c:
+        mid = c.execute(text("select id from membership where role='approver'")).scalar_one()
+        a.post(f"/team/{mid}/remove")
+        assert (
+            c.execute(text("select count(*) from membership where role='approver'")).scalar() == 1
+        )

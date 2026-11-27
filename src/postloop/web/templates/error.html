@@ -8,4 +8,5 @@
 {% if err.details %}
 <details class="mt-4"><summary>{{ t("error.details.toggle") }}</summary><pre class="overflow-x-auto">{{ err.details }}</pre></details>
 {% endif %}
+<p class="mt-6"><a class="inline-block rounded border p-3 min-h-11" href="/">{{ t("error.back") }}</a></p>
 {% endblock %}

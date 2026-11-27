@@ -3,14 +3,17 @@ import re
 import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine, text
+from starlette.exceptions import HTTPException
 
 from postloop.config import Settings, get_settings
 from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
+from postloop.web.csrf import verify_csrf
 from postloop.web.deps import SESSION_DAYS, Redirect
 from postloop.web.routes import auth, dev, team
 from postloop.web.templating import render
@@ -35,7 +38,7 @@ logging.getLogger("uvicorn.access").addFilter(HideLoginSecret())
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="postloop")
+    app = FastAPI(title="postloop", dependencies=[Depends(verify_csrf)])  # every write, every route
     app.state.engine = engine or get_engine()
     app.state.settings = settings
     secure = settings.public_base_url.startswith("https")
@@ -76,6 +79,17 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.exception_handler(UserFacingError)
     def user_error(request: Request, exc: UserFacingError) -> HTMLResponse:
         return render(request, "error.html", exc.status, err=exc)
+
+    @app.exception_handler(HTTPException)
+    def http_error(request: Request, exc: HTTPException) -> HTMLResponse:
+        kind = "notfound" if exc.status_code in (404, 405) else "unexpected"
+        err = UserFacingError(f"error.what.{kind}", f"error.tried.{kind}", f"error.todo.{kind}")
+        return render(request, "error.html", exc.status_code, err=err)
+
+    @app.exception_handler(RequestValidationError)
+    def incomplete(request: Request, exc: RequestValidationError) -> HTMLResponse:
+        err = UserFacingError("error.what.form", "error.tried.form", "error.todo.form")
+        return render(request, "error.html", 422, err=err)
 
     @app.exception_handler(Exception)
     def unexpected(request: Request, exc: Exception) -> HTMLResponse:
