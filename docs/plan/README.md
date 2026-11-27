@@ -153,10 +153,12 @@ Zuletzt bekannte Adressen. Sind Seiten umgezogen, über die Suche der jeweiligen
 
 | Thema | Adresse |
 |---|---|
-| Meta: Business Login for Instagram | <https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login> |
-| Meta: Content Publishing | <https://developers.facebook.com/docs/instagram-platform/content-publishing> |
-| Meta: Media Insights | <https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights> |
-| Meta: App Review | <https://developers.facebook.com/docs/instagram-platform/app-review> |
+| Meta: Business Login for Instagram | <https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login> |
+| Meta: Unified Login (von Meta für neue Apps empfohlen, siehe `docs/api-notes/instagram-lesen.md`) | <https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login> |
+| Meta: Content Publishing | <https://developers.facebook.com/documentation/instagram-platform/content-publishing> |
+| Meta: Media Insights | <https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights> |
+| Meta: App Review | <https://developers.facebook.com/documentation/instagram-platform/app-review> |
+| Meta: Verzeichnis aller Seiten | <https://developers.facebook.com/documentation/instagram-platform/llms.txt> |
 | Google: Drive-Scopes | <https://developers.google.com/workspace/drive/api/guides/api-specific-auth> |
 | OpenRouter: Entwicklerseite | <https://openrouter.ai/docs> |
 | Anthropic: Claude API | <https://platform.claude.com/docs/en/api/overview> |
