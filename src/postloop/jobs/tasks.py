@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from postloop.adapters.fake.state import State
 from postloop.config import get_settings
 from postloop.db.session import get_engine
+from postloop.domain.errors import TemporaryError, UserFacingError
 from postloop.jobs.app import queue
 from postloop.services import media
 from postloop.wiring import build_ports
@@ -51,8 +52,14 @@ def echo_example(key: str, fail_first: int = 0) -> None:
 
 def _tag(workspace_id: uuid.UUID, asset_id: uuid.UUID) -> None:
     ports = build_ports(get_settings(), get_engine())
-    with Session(get_engine()) as db, db.begin():
-        media.tag_asset(db, ports.storage, ports.models, workspace_id, asset_id)
+    try:
+        with Session(get_engine()) as db, db.begin():
+            media.tag_asset(db, ports.storage, ports.models, workspace_id, asset_id)
+    except TemporaryError:
+        raise  # the provider may be back in a moment: this job and the catch-up run try again
+    except UserFacingError as err:  # key, credit, monthly limit, ...: trying again will not help
+        with Session(get_engine()) as db, db.begin():
+            media.set_tag_error(db, workspace_id, asset_id, err)
 
 
 # Deferred by the upload while its transaction may still be open: a picture that is not there

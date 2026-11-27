@@ -29,7 +29,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M1-02 | Bildumwandlung | Prüfung M0 | fertig | parallel zu M1-01 möglich |
 | M1-03 | Upload und Bibliotheksseite | M1-01, M1-02 | fertig | Löschprüfung gegen Posts folgt mit M3-01 |
 | M1-04 | Tagging und Korrektur | M1-03, M0-05 | fertig | |
-| M1-05 | Erster echter Modellzugang (OpenRouter) | M1-04 | offen | Risikopaket |
+| M1-05 | Erster echter Modellzugang (Anthropic direkt) | M1-04 | fertig | Risikopaket; ADR 0003; **echter Test mit Schlüssel offen (Mensch)** |
 | M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | offen | |
 | – | Prüfung M1 | M1-06 | offen | |
 
@@ -88,9 +88,10 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | Paket | Titel | Voraussetzung | Status | Notiz |
 |---|---|---|---|---|
 | M6-01 | Recherche: überwachter Ordner | Prüfung M5 | offen | kein Code |
-| M6-02a | Direkter Anbieter: Anthropic | Prüfung M5 | offen | parallel möglich |
+| M6-02a | Direkter Anbieter: Anthropic | Prüfung M5 | offen | Rolle `tagger` schon in M1-05 gebaut (ADR 0003); hier Schreiber und Judge |
 | M6-02b | Direkter Anbieter: OpenAI | Prüfung M5 | offen | parallel möglich |
-| M6-02c | Direkter Anbieter: Google | Prüfung M5 | offen | parallel möglich |
+| M6-02c | Direkter Anbieter: Google | Prüfung M5 | offen | ohne OpenRouter vor M3-04 nötig (zweite Modellfamilie, ADR 0003) |
+| M6-02d | Gateway-Anbieter: OpenRouter | Prüfung M5 | offen | aus M1-05 hierher verschoben (ADR 0003); braucht OpenRouter-Konto |
 | M6-03 | Voreinstellungen der KI | M6-02a bis M6-02c | offen | |
 | M6-04 | Zugangsschlüssel mit bebilderter Anleitung | M6-03 | offen | |
 | M6-05 | Verbindungsseite | Prüfung M5 | offen | |

@@ -6,8 +6,11 @@ from sqlalchemy import Engine
 from postloop.adapters.fake.basics import FakeClock, FakeMailer, FakeMediaSource, FakeStorage
 from postloop.adapters.fake.instagram import FakeInstagram
 from postloop.adapters.fake.models import FakeModelGateway
+from postloop.adapters.models.gateway import Gateway
+from postloop.adapters.system_clock import SystemClock
 from postloop.config import Settings
 from postloop.ports import Clock, InstagramClient, Mailer, MediaSource, ModelGateway, Storage
+from postloop.secrets import SecretBox
 
 
 class NotBuiltError(RuntimeError):
@@ -22,6 +25,11 @@ class Ports:
     media_source: MediaSource
     instagram: InstagramClient
     models: ModelGateway
+
+
+def build_gateway(settings: Settings, engine: Engine) -> Gateway:
+    """The real model gateway. It joins build_ports once every port has a real adapter."""
+    return Gateway(engine, SystemClock(), SecretBox(settings))
 
 
 def build_ports(settings: Settings, engine: Engine) -> Ports:

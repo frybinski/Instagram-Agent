@@ -1,6 +1,7 @@
 import uuid
 
 from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from postloop.db.base import Base, IdMixin, TimestampMixin, WorkspaceMixin
@@ -34,6 +35,8 @@ class MediaAsset(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     )
     series_position: Mapped[int | None] = mapped_column(default=None)
     description: Mapped[str | None] = mapped_column(Text, default=None)  # from the tagger
+    # Why tagging gave up: {"what", "tried", "todo"} text keys. Cleared by "detect again".
+    tag_error: Mapped[dict[str, str] | None] = mapped_column(JSONB, default=None)
 
     def key(self, name: str) -> str:
         """Storage key of one of this picture's files. Never a key without the workspace (R4).

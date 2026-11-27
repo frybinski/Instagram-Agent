@@ -122,10 +122,11 @@ def test_workspaces_are_isolated(browser: Factory) -> None:
     b = owner(browser, "b@example.com", "Laden Beta")
     b.post("/team/invite", email="beta-helfer@example.com")
     assert "beta-foto" in b.upload(("beta-foto.jpg", picture())).text
+    b.post("/settings/ai", secret="sk-ant-api03-key-of-workspace-beta-Bq9Z")
     for path in WORKSPACE_ROUTES:
         body = a.c.get(path).text
         assert a.c.get(path).status_code == 200
-        for foreign in ("Laden Beta", "beta-helfer", "b@example.com", "beta-foto"):
+        for foreign in ("Laden Beta", "beta-helfer", "b@example.com", "beta-foto", "Bq9Z"):
             assert foreign not in body, (path, foreign)
 
 

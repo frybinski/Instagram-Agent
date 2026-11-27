@@ -47,3 +47,17 @@ def test_database_session_is_committed_before_the_response() -> None:
     for f in SRC.rglob("*.py"):
         for use in re.findall(r"Depends\(\s*get_db[^)]*\)", f.read_text()):
             assert 'scope="function"' in use, f"{f}: {use}"
+
+
+def test_models_are_reached_only_through_the_gateway() -> None:
+    # R15: provider SDKs and provider adapters stay inside adapters/models; the rest of the code
+    # gets the gateway from wiring.py and talks to the ModelGateway port.
+    for f in SRC.rglob("*.py"):
+        if "adapters/models" in f.as_posix():
+            continue
+        for imp in _imports(f):
+            direct = imp.split(".")[0] in ("anthropic", "openai", "google") or imp.startswith(
+                "postloop.adapters.models"
+            )
+            wiring = f.name == "wiring.py" and imp == "postloop.adapters.models.gateway"
+            assert not direct or wiring, f"{f}: {imp}"

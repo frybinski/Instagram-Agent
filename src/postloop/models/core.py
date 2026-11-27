@@ -31,6 +31,9 @@ class Workspace(IdMixin, TimestampMixin, Base):
     import_weight: Mapped[float] = mapped_column(default=1.0)
     learn_carousels: Mapped[bool] = mapped_column(default=False)
     setup_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    model_preset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("model_preset.id"), default=None
+    )  # None = the default preset
 
 
 class User(IdMixin, TimestampMixin, Base):

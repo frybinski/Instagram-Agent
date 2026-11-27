@@ -5,13 +5,19 @@
 <img src="{{ url(asset.jpeg_key) }}" alt="{{ asset.original_filename }}" class="w-full rounded">
 <h1 class="mt-2 break-all text-xl font-bold">{{ asset.original_filename }}</h1>
 <p>{{ t("media.detail.size", width=asset.width, height=asset.height) }}</p>
-<section id="tags" class="mt-4"{% if not motif %} hx-get="/media/{{ asset.id }}" hx-select="#tags" hx-swap="outerHTML" hx-trigger="every 2s"{% endif %}>
+<section id="tags" class="mt-4"{% if not motif and not asset.tag_error %} hx-get="/media/{{ asset.id }}" hx-select="#tags" hx-swap="outerHTML" hx-trigger="every 2s"{% endif %}>
   <h2 class="font-semibold">{{ t("media.motif") }}</h2>
   {% if motif %}
   <p>{{ schema_text("motif", motif.value) }}
     {% if motif.please_check %}<span class="rounded bg-amber-200 px-1">{{ t("media.tag.check") }}</span>{% endif %}
     {% if motif.origin == "human" %}<span class="rounded bg-stone-200 px-1">{{ t("media.tag.human") }}</span>{% endif %}
   </p>
+  {% elif asset.tag_error %}
+  <div role="alert" class="rounded border border-amber-400 bg-amber-50 p-2">
+    <p class="font-semibold">{{ t(asset.tag_error.what) }}</p>
+    <p>{{ t(asset.tag_error.tried) }}</p>
+    <p>{{ t(asset.tag_error.todo) }}</p>
+  </div>
   {% else %}
   <p>{{ t("media.tag.pending") }}</p>
   {% endif %}

@@ -3,6 +3,7 @@ import logging
 
 from postloop.jobs.app import queue
 from postloop.jobs.tasks import beat
+from postloop.secrets import install_log_redaction
 
 
 async def run() -> None:
@@ -13,6 +14,7 @@ async def run() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    install_log_redaction()
     asyncio.run(run())
 
 

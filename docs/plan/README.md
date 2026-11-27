@@ -112,7 +112,7 @@ und bei den drei Anbieter-Adaptern in M6-02. Zwei Pakete, die beide eine Migrati
 |---|---|
 | vor M0 | Zweig `main` aus diesem Plan anlegen; entscheiden, ob Agenten Pull Requests öffnen sollen |
 | M0-06 | `docker compose up` einmal selbst ausführen, falls der Agent keinen Docker-Daemon hatte |
-| M1-05 | OpenRouter-Konto mit Guthaben und Zugangsschlüssel |
+| M1-05 | Anthropic-Konto mit Guthaben und Zugangsschlüssel (ADR 0003) |
 | vor M2-02 | Meta-App, professionelles Instagram-Konto, öffentlich erreichbare HTTPS-Adresse, `META_APP_ID`/`META_APP_SECRET` |
 | M2-06 | **Haltepunkt:** echtes Konto verbinden, Seite „Machbarkeit“ ansehen, über die Fortsetzung entscheiden |
 | M3-06 | E-Mail-Dienst für den Versand auswählen (kostenpflichtig → Entscheidung) |
@@ -159,5 +159,6 @@ Zuletzt bekannte Adressen. Sind Seiten umgezogen, über die Suche der jeweiligen
 | Meta: App Review | <https://developers.facebook.com/docs/instagram-platform/app-review> |
 | Google: Drive-Scopes | <https://developers.google.com/workspace/drive/api/guides/api-specific-auth> |
 | OpenRouter: Entwicklerseite | <https://openrouter.ai/docs> |
+| Anthropic: Claude API | <https://platform.claude.com/docs/en/api/overview> |
 
 Die Adressen hat der Planer ergänzt; die Spezifikation nennt nur die Seitentitel. Die API-Angaben in `SPEC.md` haben den Stand 27.11.2026.

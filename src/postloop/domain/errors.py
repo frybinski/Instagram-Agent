@@ -7,3 +7,7 @@ class UserFacingError(Exception):
         super().__init__(what)
         self.what, self.tried, self.todo, self.details = what, tried, todo, details
         self.status = status
+
+
+class TemporaryError(UserFacingError):
+    """Worth trying again later without the user doing anything (provider busy or unreachable)."""

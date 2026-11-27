@@ -10,13 +10,13 @@
 <body class="bg-stone-50 text-stone-900 pb-20" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
   <main class="mx-auto max-w-2xl p-4">{% block content %}{% endblock %}</main>
   {% if auth %}
-  <nav class="fixed bottom-0 inset-x-0 flex justify-around border-t bg-white">
-    <a class="p-4 min-h-11" href="/">{{ t("nav.home") }}</a>
-    <a class="p-4 min-h-11" href="/media">{{ t("nav.media") }}</a>
-    {% if auth.role == "owner" %}<a class="p-4 min-h-11" href="/team">{{ t("nav.team") }}</a>{% endif %}
+  <nav class="fixed bottom-0 inset-x-0 flex justify-around border-t bg-white text-sm">
+    <a class="px-2 py-4 min-h-11" href="/">{{ t("nav.home") }}</a>
+    <a class="px-2 py-4 min-h-11" href="/media">{{ t("nav.media") }}</a>
+    {% if auth.role == "owner" %}<a class="px-2 py-4 min-h-11" href="/settings">{{ t("nav.settings") }}</a>{% endif %}
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="p-4 min-h-11">{{ t("nav.logout") }}</button>
+      <button class="px-2 py-4 min-h-11">{{ t("nav.logout") }}</button>
     </form>
   </nav>
   {% endif %}

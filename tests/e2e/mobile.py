@@ -3,7 +3,7 @@ each is visited as a logged-in owner of an empty workspace."""
 
 from playwright.sync_api import Page
 
-MOBILE_PAGES: list[str] = ["/", "/team", "/gibt-es-nicht", "/media"]
+MOBILE_PAGES: list[str] = ["/", "/team", "/gibt-es-nicht", "/media", "/settings"]
 
 
 def assert_mobile_ok(page: Page, url: str | None = None) -> None:
@@ -18,3 +18,5 @@ def assert_mobile_ok(page: Page, url: str | None = None) -> None:
         if el.is_visible():
             box = el.bounding_box()
             assert box is not None and box["height"] >= 44, f"{url}: control under 44 px"
+            # fixed bars do not scroll, so a control that hangs over the edge shows only here
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width[1], f"{url}: cut off"

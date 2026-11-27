@@ -7,6 +7,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from postloop.adapters.fake.models import FakeModelGateway
+from postloop.domain.errors import TemporaryError, UserFacingError
 from postloop.jobs import tasks
 from postloop.jobs.app import queue
 from postloop.learning.schema import SCHEMA
@@ -14,6 +15,7 @@ from postloop.models import MediaAsset
 from postloop.ports.types import TagRequest, TagResult
 from postloop.services import media
 from postloop.web.texts.de import TEXTS
+from postloop.wiring import build_ports
 from tests.integration.conftest import Browser, make_workspace, picture
 from tests.integration.test_media import ids, member
 
@@ -134,3 +136,86 @@ def test_only_schema_values_and_only_own_pictures(
     assert b.post(f"/media/{asset}/motif", motif="person").status_code == 404
     assert b.post(f"/media/{asset}/retag").status_code == 404
     assert rows(engine) == before
+
+
+class Refusing(FakeModelGateway):
+    """A gateway that gives up before any call, as the real one does at the monthly limit."""
+
+    error: UserFacingError = UserFacingError("budget.what", "budget.tried", "budget.todo")
+
+    def tag_image(self, ws: uuid.UUID, req: TagRequest) -> TagResult:
+        raise self.error
+
+
+@pytest.fixture
+def refusing(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> type[Refusing]:
+    real = build_ports
+
+    def ports(settings: object, eng: Engine) -> object:
+        built = real(settings, eng)  # type: ignore[arg-type]
+        built.models = Refusing(eng)
+        return built
+
+    monkeypatch.setattr("postloop.jobs.tasks.build_ports", ports)
+    return Refusing
+
+
+def test_monthly_limit_shows_a_three_part_message_at_the_picture(
+    browser: Factory, engine: Engine, run_jobs: Run, refusing: type[Refusing]
+) -> None:
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    assert rows(engine) == []  # nothing was tagged
+    detail = b.c.get(f"/media/{asset}").text
+    for part in (
+        "Die Monatsgrenze für die künstliche Intelligenz ist erreicht.",
+        "Wir haben deshalb nichts mehr dorthin geschickt.",
+        "Im nächsten Monat geht es von selbst weiter.",
+    ):
+        assert part in detail
+    grid = b.c.get("/media").text
+    assert "Nicht erkannt" in grid and PENDING not in grid and "every 2s" not in grid
+    with Session(engine) as db:
+        assert media.untagged_assets(db) == []  # the catch-up run leaves it alone: no cost
+    b.post(f"/media/{asset}/motif", motif="person")  # choosing by hand still works
+    assert "Die Monatsgrenze" not in b.c.get(f"/media/{asset}").text
+
+
+def test_detect_again_clears_the_message_and_tries_once_more(
+    browser: Factory, engine: Engine, run_jobs: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    b = member(browser)
+    real = build_ports
+    monkeypatch.setattr(
+        "postloop.jobs.tasks.build_ports", lambda s, e: _with(real(s, e), Refusing(e))
+    )
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    monkeypatch.setattr("postloop.jobs.tasks.build_ports", real)  # the limit is lifted
+    b.post(f"/media/{asset}/retag")
+    run_jobs()
+    assert [origin for origin, _ in rows(engine)] == ["model"]
+    assert "Die Monatsgrenze" not in b.c.get(f"/media/{asset}").text
+
+
+def _with(ports: object, models: object) -> object:
+    ports.models = models  # type: ignore[attr-defined]
+    return ports
+
+
+def test_provider_that_is_down_is_tried_again_not_shown_as_final(
+    browser: Factory, engine: Engine, refusing: type[Refusing], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    down = TemporaryError(
+        "provider.unreachable.what", "provider.unreachable.tried", "provider.unreachable.todo"
+    )
+    monkeypatch.setattr(refusing, "error", down)
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    with Session(engine) as db:
+        a = db.get_one(MediaAsset, uuid.UUID(asset))
+        with pytest.raises(TemporaryError):  # the job fails, so the queue repeats it
+            tasks.tag_asset(str(a.workspace_id), asset)
+        db.refresh(a)
+        assert a.tag_error is None and media.untagged_assets(db) == [(a.workspace_id, a.id)]

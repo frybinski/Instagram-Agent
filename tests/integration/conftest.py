@@ -64,7 +64,7 @@ import re  # noqa: E402
 from collections.abc import Callable  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-import httpx  # noqa: E402
+import httpx2  # noqa: E402  (what Starlette's TestClient speaks once it is installed)
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -120,12 +120,12 @@ class Browser:
         self.c, self.engine = client, engine
         client.get("/login")  # gets the CSRF cookie
 
-    def post(self, path: str, **data: str) -> httpx.Response:
-        r: httpx.Response = self.c.post(path, data={"csrf_token": self.c.cookies["csrf"], **data})
+    def post(self, path: str, **data: str) -> httpx2.Response:
+        r: httpx2.Response = self.c.post(path, data={"csrf_token": self.c.cookies["csrf"], **data})
         return r
 
-    def upload(self, *files: tuple[str, bytes], **data: str) -> httpx.Response:
-        r: httpx.Response = self.c.post(
+    def upload(self, *files: tuple[str, bytes], **data: str) -> httpx2.Response:
+        r: httpx2.Response = self.c.post(
             "/media",
             data={"csrf_token": self.c.cookies["csrf"], **data},
             files=[("files", (name, content, "image/jpeg")) for name, content in files],

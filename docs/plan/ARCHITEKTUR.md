@@ -263,7 +263,7 @@ Periodische Läufe finden fällige Arbeit selbst und holen Verpasstes nach.
 
 - **Ein Weg:** Nur `ModelGateway` ruft Modelle auf. Vor jedem Aufruf prüft es die Monatsgrenze, nach jedem
   Aufruf schreibt es `usage_log` (Rolle, Anbieter, Modell, Token-Zahlen, Kosten in USD).
-- **Adapter:** OpenRouter zuerst (M1-05), direkte Adapter für Anthropic, OpenAI und Google später (M6-02).
+- **Adapter:** Anthropic direkt zuerst (M1-05, ADR 0003), OpenAI, Google und OpenRouter später (M6-02).
   Direkte Adapter nutzen das offizielle SDK des Anbieters. Vor dem Anthropic-Adapter die Skill `claude-api` laden.
 - **Voreinstellungen:** `model_preset` enthält je Rolle eine geordnete Liste von Kandidaten
   `{provider, model, family}`. Aufgelöst wird der erste Kandidat, für den ein gültiger Schlüssel hinterlegt

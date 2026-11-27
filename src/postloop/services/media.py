@@ -218,7 +218,16 @@ def tag_asset(
     if not 0 <= result.confidence <= 1:
         raise ValueError(f"confidence out of range: {result.confidence!r}")
     _set_tag(db, asset, result.motif, "model", result.confidence)
-    asset.description = result.description
+    asset.description, asset.tag_error = result.description, None
+
+
+def set_tag_error(
+    db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, err: UserFacingError
+) -> None:
+    """Tagging gave up for a reason the user has to act on; shown at the picture."""
+    asset = get_asset(db, workspace_id, asset_id)
+    if asset is not None:
+        asset.tag_error = {"what": err.what, "tried": err.tried, "todo": err.todo}
 
 
 def correct_motif(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, value: str) -> bool:
@@ -232,8 +241,10 @@ def correct_motif(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, val
 
 def forget_model_tag(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID) -> bool:
     """Before "detect again": the picture counts as untagged by the model until the job ran."""
-    if get_asset(db, workspace_id, asset_id) is None:
+    asset = get_asset(db, workspace_id, asset_id)
+    if asset is None:
         return False
+    asset.tag_error = None
     db.execute(
         delete(AssetTag).where(
             AssetTag.workspace_id == workspace_id,
@@ -252,7 +263,11 @@ def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.
     )
     rows = db.execute(
         select(MediaAsset.workspace_id, MediaAsset.id)
-        .where(MediaAsset.status == "ready", MediaAsset.id.not_in(tagged))
+        .where(
+            MediaAsset.status == "ready",
+            MediaAsset.tag_error.is_(None),  # gave up: waits for "detect again", costs nothing
+            MediaAsset.id.not_in(tagged),
+        )
         .order_by(MediaAsset.created_at)
         .limit(limit)
     )

@@ -1,5 +1,3 @@
-import logging
-import re
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,27 +14,17 @@ from postloop.config import Settings, get_settings
 from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
 from postloop.jobs.app import queue
+from postloop.secrets import install_log_redaction
 from postloop.web.csrf import verify_csrf
 from postloop.web.deps import SESSION_DAYS, Redirect
 from postloop.web.routes import auth, dev, media, team
+from postloop.web.routes import settings as settings_page
 from postloop.web.templating import render
 
 WEB = Path(__file__).parent / "web"
 
 
-class HideLoginSecret(logging.Filter):
-    """R5: the one-time secret of a login link must not appear in the access log."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.args, tuple):
-            record.args = tuple(
-                re.sub(r"token=[\w-]+", "token=***", a) if isinstance(a, str) else a
-                for a in record.args
-            )
-        return True
-
-
-logging.getLogger("uvicorn.access").addFilter(HideLoginSecret())
+install_log_redaction()  # R5: no secret in any log line of this process
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
@@ -78,6 +66,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(auth.router)
     app.include_router(team.router)
     app.include_router(media.router)
+    app.include_router(settings_page.router)
 
     @app.exception_handler(Redirect)
     def redirect(request: Request, exc: Redirect) -> RedirectResponse:

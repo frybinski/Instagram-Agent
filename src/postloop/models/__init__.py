@@ -13,3 +13,6 @@ __all__ += ["WorkerHeartbeat"]
 from postloop.models.media import AssetTag, MediaAsset, MediaSeries  # noqa: E402
 
 __all__ += ["AssetTag", "MediaAsset", "MediaSeries"]
+from postloop.models.ai import Connection, ModelPreset, ModelPrice, UsageLog  # noqa: E402
+
+__all__ += ["Connection", "ModelPreset", "ModelPrice", "UsageLog"]
