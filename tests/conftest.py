@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from urllib.parse import urlsplit
 
 import pytest
+from cryptography.fernet import Fernet
 
 # Before any postloop import, because settings are cached on import: tests always run against the
 # stand-ins and the test database, whatever the developer's environment or .env says (R3).
@@ -12,6 +13,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://postloop:postloop@localhost/postloop_test"
 )
 os.environ["FAKE_MODE"] = os.environ["DRY_RUN"] = "1"
+os.environ["MASTER_KEY"] = Fernet.generate_key().decode()  # a fresh one per test run
 # Ports of the proxies this environment configures (cloud sessions have one on loopback). The guard
 # below refuses them, so no client gets out through them, however and whenever it was built.
 PROXY_PORTS = {

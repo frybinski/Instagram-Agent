@@ -3,10 +3,12 @@ Only the gateway in this package may use it (R15)."""
 
 import base64
 import json
+import os
 from dataclasses import dataclass
 from typing import Any
 
 import anthropic
+import httpx2
 
 from postloop.domain.errors import TemporaryError, UserFacingError
 
@@ -23,40 +25,64 @@ class Answer:
     output_tokens: int
 
 
+class NoAnswer(TemporaryError):
+    """The request went out and no answer came back: the provider may have charged for it."""
+
+
+# The provider answered "no more money": retrying cannot help until the account changes.
+_OUT_OF_CREDIT = (
+    anthropic.PaymentRequiredError,
+    anthropic.EnforcedSpendLimitReachedError,
+    anthropic.ContractSpendLimitReachedError,
+    anthropic.LinkedOrganizationSpendLimitReachedError,
+    anthropic.LinkedOrganizationBillingUnavailableError,
+    anthropic.OrganizationOnHoldError,
+)
+_TEXTS = {
+    "key": ("provider.key.what", "provider.key.tried", "provider.key.todo"),
+    "credit": ("provider.credit.what", "provider.credit.tried", "provider.credit.todo"),
+    "unreachable": (
+        "provider.unreachable.what",
+        "provider.unreachable.tried",
+        "provider.unreachable.todo",
+    ),
+    "rejected": ("provider.rejected.what", "provider.rejected.tried", "provider.rejected.todo"),
+}
+
+
 def _error(exc: anthropic.APIError) -> UserFacingError:
     """Provider errors in the user's words. The details never contain the key."""
     status = getattr(exc, "status_code", None)
-    details = (
-        f"{type(exc).__name__} {status or ''} {getattr(exc, 'request_id', None) or ''}".strip()
-    )
-    kind, cls = "rejected", UserFacingError
+    details = f"{type(exc).__name__} {status or ''} {getattr(exc, 'request_id', None) or ''}"
+    kind: str = "rejected"
+    cls: type[UserFacingError] = UserFacingError
     if isinstance(exc, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
         kind = "key"
-    elif isinstance(exc, anthropic.EnforcedSpendLimitReachedError) or status == 402:
+    elif isinstance(exc, _OUT_OF_CREDIT) or status == 402:
         kind = "credit"
-    elif isinstance(exc, anthropic.APIConnectionError | anthropic.RateLimitError) or (
-        status is not None and status >= 500
-    ):
+    elif isinstance(exc, anthropic.APIConnectionError):
+        # Never connected: nothing was sent, so nothing was charged. Anything else is unknown.
+        sent = not isinstance(exc.__cause__, httpx2.ConnectError | httpx2.ConnectTimeout)
+        kind, cls = "unreachable", NoAnswer if sent else TemporaryError
+    elif isinstance(exc, anthropic.RateLimitError) or (status is not None and status >= 500):
         kind, cls = "unreachable", TemporaryError
-    texts = {
-        "key": ("provider.key.what", "provider.key.tried", "provider.key.todo"),
-        "credit": ("provider.credit.what", "provider.credit.tried", "provider.credit.todo"),
-        "unreachable": (
-            "provider.unreachable.what",
-            "provider.unreachable.tried",
-            "provider.unreachable.todo",
-        ),
-        "rejected": ("provider.rejected.what", "provider.rejected.tried", "provider.rejected.todo"),
-    }[kind]
-    return cls(*texts, details=details, status=502)
+    return cls(*_TEXTS[kind], details=details.strip(), status=502)
 
 
 class AnthropicProvider:
     def __init__(self, api_key: str, http_client: anthropic.DefaultHttpxClient | None = None):
         # The address is fixed on purpose: an ANTHROPIC_BASE_URL in the server's environment must
         # not send the users' keys anywhere else.
+        if "ANTHROPIC_CUSTOM_HEADERS" in os.environ:  # the SDK would send them instead of the key
+            raise RuntimeError("ANTHROPIC_CUSTOM_HEADERS must not be set on this server")
+        # No retries inside the SDK: every request is one the gateway has checked against the
+        # monthly limit and logs. The queue and the catch-up run do the trying again.
         self.client = anthropic.Anthropic(
-            api_key=api_key, base_url="https://api.anthropic.com", http_client=http_client
+            api_key=api_key,
+            base_url="https://api.anthropic.com",
+            http_client=http_client,
+            max_retries=0,
+            timeout=60.0,
         )
 
     def list_models(self) -> list[str]:

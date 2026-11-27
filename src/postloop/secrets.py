@@ -1,7 +1,5 @@
 """Encryption of stored secrets (R5) and redaction of secrets in log lines."""
 
-import base64
-import hashlib
 import logging
 import re
 
@@ -16,14 +14,8 @@ class SecretBox:
     so a key can be rotated without losing stored secrets."""
 
     def __init__(self, settings: Settings) -> None:
+        # No fallback on purpose: a key derived from a default value would be publicly known.
         keys = [k.strip() for k in settings.master_key.split(",") if k.strip()]
-        if not keys and settings.app_env == "development":
-            # Development only: derived from SECRET_KEY, so `make dev` works without setup.
-            keys = [
-                base64.urlsafe_b64encode(
-                    hashlib.sha256(settings.secret_key.encode()).digest()
-                ).decode()
-            ]
         self.fernet = MultiFernet([Fernet(k) for k in keys]) if keys else None
 
     def _ready(self) -> MultiFernet:
@@ -45,17 +37,19 @@ class SecretBox:
             ) from None
 
 
-# Things that must never reach a log line: provider keys, login-link secrets, and the value
-# after a name that says it is a secret.
-_SECRETS = re.compile(
-    r"sk-ant-[\w-]+"
-    r"|(?<=token=)[\w-]+"
-    r"|(?i:(?<=x-api-key: )|(?<=api_key=)|(?<=authorization: bearer )|(?<=password=))\S+"
+# Things that must never reach a log line: provider keys by their shape, and whatever follows a
+# name that says it is a secret (as text, header, query string or dict/JSON entry).
+_KEYS = re.compile(r"sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}")
+_NAMED = re.compile(
+    r"""(?i)((?:x-api-key|api[_-]?key|authorization|secret|password|master_key|token)"""
+    r"""["']?\s*[:=]\s*["']?(?:bearer\s+)?)([^\s"',}&]+)"""
 )
 
 
 def redact(text: str) -> str:
-    return _SECRETS.sub("***", text)
+    """shortcut: knows shapes and names, not values. Tracebacks and `extra` fields of a log
+    record do not pass through it; add the shape of each new provider's keys above."""
+    return _NAMED.sub(r"\1***", _KEYS.sub("***", text))
 
 
 def install_log_redaction() -> None:
@@ -67,8 +61,8 @@ def install_log_redaction() -> None:
     def record(*args: object, **kwargs: object) -> logging.LogRecord:
         r = make(*args, **kwargs)
         try:
-            if r.name == "uvicorn.access" and isinstance(r.args, tuple) and r.args:
-                # its formatter needs the arguments one by one; the request line is one of them
+            if r.name.startswith("uvicorn") and isinstance(r.args, tuple) and r.args:
+                # its formatters need the arguments one by one; the request line is one of them
                 r.args = tuple(redact(a) if isinstance(a, str) else a for a in r.args)
             else:
                 r.msg, r.args = redact(r.getMessage()), None

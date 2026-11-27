@@ -55,16 +55,23 @@ def _tag(workspace_id: uuid.UUID, asset_id: uuid.UUID) -> None:
     try:
         with Session(get_engine()) as db, db.begin():
             media.tag_asset(db, ports.storage, ports.models, workspace_id, asset_id)
-    except TemporaryError:
-        raise  # the provider may be back in a moment: this job and the catch-up run try again
-    except UserFacingError as err:  # key, credit, monthly limit, ...: trying again will not help
+    except TemporaryError as err:  # the provider may be back soon: the catch-up run tries again
+        with Session(get_engine()) as db, db.begin():
+            gave_up = media.note_temporary_failure(db, workspace_id, asset_id, err)
+        if not gave_up:
+            raise
+    except UserFacingError as err:  # key, credit, monthly limit, ...: shown at the picture
         with Session(get_engine()) as db, db.begin():
             media.set_tag_error(db, workspace_id, asset_id, err)
 
 
 # Deferred by the upload while its transaction may still be open: a picture that is not there
-# yet makes the job fail, and it tries again a few seconds later.
-@queue.task(name="tag_asset", retry=RetryStrategy(max_attempts=4, wait=3))
+# yet makes the job fail, and it tries again a few seconds later. Nothing else is repeated here:
+# a provider that is down is left to the catch-up run, so no request goes out in quick bursts.
+@queue.task(
+    name="tag_asset",
+    retry=RetryStrategy(max_attempts=4, wait=3, retry_exceptions=[LookupError]),
+)
 def tag_asset(workspace_id: str, asset_id: str) -> None:
     _tag(uuid.UUID(workspace_id), uuid.UUID(asset_id))
 

@@ -72,14 +72,21 @@ GOOD = {"motif": "person", "confidence": 0.9, "description": "Eine Person hält 
 class Anthropic:
     """Stands in for api.anthropic.com: answers /v1/models itself, /v1/messages from a queue."""
 
-    def __init__(self, *answers: httpx2.Response, models: tuple[str, ...] = ("claude-opus-5-5",)):
+    def __init__(
+        self, *answers: httpx2.Response | Exception, models: tuple[str, ...] = ("claude-opus-5-5",)
+    ):
         self.answers, self.models, self.requests = list(answers), models, []  # type: ignore[var-annotated]
+        self.list_calls = 0
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/v1/models":
+            self.list_calls += 1
             return models_page(*self.models)
         self.requests.append(request)
-        return self.answers.pop(0)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def provider(self, key: str) -> AnthropicProvider:
         client = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self))
@@ -203,6 +210,11 @@ def test_unusable_answer_is_asked_again_once(
             "provider.credit.what",
             False,
         ),
+        (
+            error(429, "rate_limit_error", details={"error_code": "contract_spend_limit_reached"}),
+            "provider.credit.what",
+            False,
+        ),
         (error(429, "rate_limit_error"), "provider.unreachable.what", True),
         (error(529, "overloaded_error"), "provider.unreachable.what", True),
         (error(400, "invalid_request_error"), "provider.rejected.what", False),
@@ -220,17 +232,70 @@ def test_provider_errors_become_understandable_messages(
     ]  # no made-up numbers
 
 
-def test_no_key_or_model_not_offered_means_no_call(engine: Engine, ws: uuid.UUID) -> None:
-    api = Anthropic(message(GOOD), models=("claude-something-else",))
-    with pytest.raises(UserFacingError) as err:
-        gateway(engine, api).tag_image(ws, request())
-    assert err.value.what == "ai.missing.what" and api.requests == []
+def test_why_nothing_can_be_called_is_said_precisely(engine: Engine, ws: uuid.UUID) -> None:
+    def refused(api: Anthropic) -> str:
+        gateway_module._model_lists.clear()
+        with pytest.raises(UserFacingError) as err:
+            gateway(engine, api).tag_image(ws, request())
+        assert api.requests == []  # in none of these cases a request goes out
+        return err.value.what
+
+    # the key works, but the provider does not offer the model of the preset
+    assert refused(Anthropic(message(GOOD), models=("claude-other",))) == "ai.unavailable.what"
+    with engine.begin() as c:
+        c.execute(text("update connection set status = 'invalid'"))
+    assert refused(Anthropic(message(GOOD))) == "provider.key.what"  # stored key stopped working
     with engine.begin() as c:
         c.execute(text("delete from connection"))
-    gateway_module._model_lists.clear()
+    assert refused(Anthropic(message(GOOD))) == "ai.missing.what"  # no key at all
+
+
+def test_no_answer_is_one_request_with_unknown_cost_that_counts_fully(
+    engine: Engine, ws: uuid.UUID
+) -> None:
+    timeout = httpx2.ReadTimeout("no answer in time")
+    api = Anthropic(timeout, message(GOOD))
+    with pytest.raises(TemporaryError):
+        gateway(engine, api).tag_image(ws, request())
+    assert len(api.requests) == 1  # no hidden repeats: each could be charged
+    assert usage(engine) == [("claude-opus-5-5", None, None, None, False)]  # unknown stays empty
+    with engine.begin() as c:  # 9.90 $ known + one call of unknown cost (up to 0.092 $) + next call
+        c.execute(
+            text(
+                "insert into usage_log (id, workspace_id, created_at, role, provider, model,"
+                " prompt_version, cost_usd, ok, detail) select gen_random_uuid(), id, now(),"
+                " 'tagger', 'anthropic', 'm', 'v', 9.90, true, '' from workspace"
+            )
+        )
     with pytest.raises(UserFacingError) as err:
-        gateway(engine, Anthropic(message(GOOD))).tag_image(ws, request())
-    assert err.value.what == "ai.missing.what"
+        gateway(engine, api).tag_image(ws, request())
+    assert err.value.what == "budget.what" and len(api.requests) == 1
+
+
+def test_never_connected_costs_nothing(engine: Engine, ws: uuid.UUID) -> None:
+    api = Anthropic(httpx2.ConnectError("network down"))
+    with pytest.raises(TemporaryError):
+        gateway(engine, api).tag_image(ws, request())
+    assert usage(engine) == [("claude-opus-5-5", None, None, Decimal("0"), False)]
+
+
+def test_model_list_is_read_again_when_the_key_changes(engine: Engine, ws: uuid.UUID) -> None:
+    api = Anthropic(message(GOOD), message(GOOD), message(GOOD))
+    g = gateway(engine, api)
+    g.tag_image(ws, request())
+    g.tag_image(ws, request())
+    assert api.list_calls == 1  # within the hour: one list for the same key
+    with engine.begin() as c:
+        new = SecretBox(Settings()).encrypt("sk-ant-api03-another-key-0000")
+        c.execute(text("update connection set secret_encrypted = :s"), {"s": new})
+    g.tag_image(ws, request())
+    assert api.list_calls == 2 and "another-key" in api.requests[-1].headers["authorization"]
+
+
+def test_server_wide_custom_headers_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer operator-token")
+    with pytest.raises(RuntimeError, match="ANTHROPIC_CUSTOM_HEADERS"):
+        AnthropicProvider(KEY)  # they would be sent instead of the user's key
 
 
 def test_key_check_and_model_list(engine: Engine, ws: uuid.UUID) -> None:

@@ -6,6 +6,8 @@ CSS_OUT := src/postloop/web/static/app.css
 setup:
 	uv sync
 	scripts/setup_db.sh
+	@# own keys for this checkout; never a built-in default (see .env.example)
+	[ -f .env ] || uv run python -c "import secrets; from cryptography.fernet import Fernet; print('SECRET_KEY=' + secrets.token_urlsafe(32)); print('MASTER_KEY=' + Fernet.generate_key().decode())" > .env
 	$(MAKE) css
 
 check: css

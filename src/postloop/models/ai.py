@@ -61,6 +61,10 @@ class UsageLog(IdMixin, WorkspaceMixin, Base):
     """One row per model call, written by the gateway right after the call (R15)."""
 
     __tablename__ = "usage_log"
+    __table_args__ = (
+        CheckConstraint("role IN ('tagger', 'writer', 'judge')", name="role"),
+        CheckConstraint("cost_usd >= 0", name="cost"),
+    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)  # Clock
     role: Mapped[str] = mapped_column(String(16))
@@ -69,6 +73,6 @@ class UsageLog(IdMixin, WorkspaceMixin, Base):
     prompt_version: Mapped[str] = mapped_column(String(50))
     input_tokens: Mapped[int | None] = mapped_column(default=None)  # None: the call failed
     output_tokens: Mapped[int | None] = mapped_column(default=None)
-    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))  # None: unknown
     ok: Mapped[bool] = mapped_column(default=True)
     detail: Mapped[str] = mapped_column(Text, default="")

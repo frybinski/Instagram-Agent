@@ -16,6 +16,9 @@ from postloop.ports import MediaSource, ModelGateway, Storage
 from postloop.ports.types import SourceRef, TagRequest
 
 LOW_CONFIDENCE = 0.6  # below it the page asks the user to check the tag
+MAX_TEMPORARY_FAILURES = 6  # with the catch-up run every 5 minutes: about half an hour
+# Refused before any request went out, so asking again costs nothing.
+FREE_TO_RETRY = ("budget.what", "ai.missing.what", "ai.unavailable.what")
 
 
 @dataclass
@@ -218,7 +221,7 @@ def tag_asset(
     if not 0 <= result.confidence <= 1:
         raise ValueError(f"confidence out of range: {result.confidence!r}")
     _set_tag(db, asset, result.motif, "model", result.confidence)
-    asset.description, asset.tag_error = result.description, None
+    asset.description, asset.tag_error, asset.tag_attempts = result.description, None, 0
 
 
 def set_tag_error(
@@ -228,6 +231,21 @@ def set_tag_error(
     asset = get_asset(db, workspace_id, asset_id)
     if asset is not None:
         asset.tag_error = {"what": err.what, "tried": err.tried, "todo": err.todo}
+
+
+def note_temporary_failure(
+    db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, err: UserFacingError
+) -> bool:
+    """Counts a failure that may pass by itself. True once it happened too often in a row:
+    the picture then shows the message and waits for "detect again"."""
+    asset = get_asset(db, workspace_id, asset_id)
+    if asset is None:
+        return True
+    asset.tag_attempts += 1
+    if asset.tag_attempts < MAX_TEMPORARY_FAILURES:
+        return False
+    asset.tag_error = {"what": err.what, "tried": err.tried, "todo": err.todo}
+    return True
 
 
 def correct_motif(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID, value: str) -> bool:
@@ -244,7 +262,7 @@ def forget_model_tag(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID) 
     asset = get_asset(db, workspace_id, asset_id)
     if asset is None:
         return False
-    asset.tag_error = None
+    asset.tag_error, asset.tag_attempts = None, 0
     db.execute(
         delete(AssetTag).where(
             AssetTag.workspace_id == workspace_id,
@@ -257,18 +275,21 @@ def forget_model_tag(db: Session, workspace_id: uuid.UUID, asset_id: uuid.UUID) 
 
 def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """(workspace, picture) of ready pictures the model has not tagged yet, across workspaces:
-    only for the catch-up job, which then works on each one inside its workspace."""
+    only for the catch-up job, which then works on each one inside its workspace.
+    Pictures that gave up wait for "detect again", except where trying again is free and may
+    succeed by now (monthly limit, no key yet); those come after the ones never tried."""
     tagged = select(AssetTag.asset_id).where(
         AssetTag.origin == "model", AssetTag.schema_version == VERSION
     )
+    waiting = MediaAsset.tag_error["what"].astext.in_(FREE_TO_RETRY)
     rows = db.execute(
         select(MediaAsset.workspace_id, MediaAsset.id)
         .where(
             MediaAsset.status == "ready",
-            MediaAsset.tag_error.is_(None),  # gave up: waits for "detect again", costs nothing
+            MediaAsset.tag_error.is_(None) | waiting,
             MediaAsset.id.not_in(tagged),
         )
-        .order_by(MediaAsset.created_at)
+        .order_by(MediaAsset.tag_error.is_not(None), MediaAsset.created_at)
         .limit(limit)
     )
     return [(ws, asset) for ws, asset in rows]

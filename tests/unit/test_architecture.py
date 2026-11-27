@@ -28,7 +28,8 @@ def _imports(path: Path) -> list[str]:
         if isinstance(n, ast.Import):
             out += [a.name for a in n.names]
         elif isinstance(n, ast.ImportFrom) and n.module:
-            out.append(n.module)
+            out.append(n.module)  # "from a.b import c" may import the module a.b.c
+            out += [f"{n.module}.{a.name}" for a in n.names]
     return out
 
 
@@ -59,5 +60,5 @@ def test_models_are_reached_only_through_the_gateway() -> None:
             direct = imp.split(".")[0] in ("anthropic", "openai", "google") or imp.startswith(
                 "postloop.adapters.models"
             )
-            wiring = f.name == "wiring.py" and imp == "postloop.adapters.models.gateway"
+            wiring = f.name == "wiring.py" and imp.startswith("postloop.adapters.models.gateway")
             assert not direct or wiring, f"{f}: {imp}"

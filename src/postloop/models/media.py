@@ -37,6 +37,7 @@ class MediaAsset(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, default=None)  # from the tagger
     # Why tagging gave up: {"what", "tried", "todo"} text keys. Cleared by "detect again".
     tag_error: Mapped[dict[str, str] | None] = mapped_column(JSONB, default=None)
+    tag_attempts: Mapped[int] = mapped_column(default=0, server_default="0")  # failed in a row
 
     def key(self, name: str) -> str:
         """Storage key of one of this picture's files. Never a key without the workspace (R4).

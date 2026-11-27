@@ -177,7 +177,8 @@ def test_monthly_limit_shows_a_three_part_message_at_the_picture(
     grid = b.c.get("/media").text
     assert "Nicht erkannt" in grid and PENDING not in grid and "every 2s" not in grid
     with Session(engine) as db:
-        assert media.untagged_assets(db) == []  # the catch-up run leaves it alone: no cost
+        (waiting,) = media.untagged_assets(db)  # asking again is free, so the catch-up run does
+        assert str(waiting[1]) == asset
     b.post(f"/media/{asset}/motif", motif="person")  # choosing by hand still works
     assert "Die Monatsgrenze" not in b.c.get(f"/media/{asset}").text
 
@@ -219,3 +220,45 @@ def test_provider_that_is_down_is_tried_again_not_shown_as_final(
             tasks.tag_asset(str(a.workspace_id), asset)
         db.refresh(a)
         assert a.tag_error is None and media.untagged_assets(db) == [(a.workspace_id, a.id)]
+
+
+def test_after_the_limit_is_lifted_tagging_continues_by_itself(
+    browser: Factory, engine: Engine, run_jobs: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    b = member(browser)
+    monkeypatch.setattr(
+        "postloop.jobs.tasks.build_ports", lambda s, e: _with(build_ports(s, e), Refusing(e))
+    )
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    assert "Die Monatsgrenze" in b.c.get(f"/media/{asset}").text
+    monkeypatch.setattr("postloop.jobs.tasks.build_ports", build_ports)  # a new month
+    tasks.tag_pending_assets(0)  # nobody pressed anything
+    assert [origin for origin, _ in rows(engine)] == ["model"]
+    assert "Die Monatsgrenze" not in b.c.get(f"/media/{asset}").text
+
+
+def test_provider_that_stays_down_is_given_up_after_a_while(
+    browser: Factory, engine: Engine, refusing: type[Refusing], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    down = TemporaryError(
+        "provider.unreachable.what", "provider.unreachable.tried", "provider.unreachable.todo"
+    )
+    calls = []
+
+    def tag_image(self: Refusing, ws: uuid.UUID, req: TagRequest) -> TagResult:
+        calls.append(ws)
+        raise down
+
+    monkeypatch.setattr(refusing, "tag_image", tag_image)
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    queue.connector.reset()  # type: ignore[attr-defined]
+    for _ in range(media.MAX_TEMPORARY_FAILURES + 3):
+        tasks.tag_pending_assets(0)
+    assert len(calls) == media.MAX_TEMPORARY_FAILURES  # then no more requests
+    detail = b.c.get(f"/media/{asset}").text
+    assert "gerade nicht erreichbar" in detail and PENDING not in detail
+    b.post(f"/media/{asset}/retag")  # the user may start it again
+    with Session(engine) as db:
+        assert db.get_one(MediaAsset, uuid.UUID(asset)).tag_attempts == 0

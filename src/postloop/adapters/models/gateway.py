@@ -15,6 +15,7 @@ from postloop.adapters.models.anthropic import (
     MAX_INPUT_TOKENS,
     MAX_OUTPUT_TOKENS,
     AnthropicProvider,
+    NoAnswer,
 )
 from postloop.domain.errors import TemporaryError, UserFacingError
 from postloop.domain.imaging import thumbnail
@@ -51,8 +52,9 @@ TAG_SCHEMA: dict[str, Any] = {
 }
 ProviderFactory = Callable[[str], AnthropicProvider]
 
-# connection id -> (fetched at, model ids): the provider's list, re-read once an hour
-_model_lists: dict[uuid.UUID, tuple[datetime, list[str]]] = {}
+# stored key -> (fetched at, model ids): the provider's list, re-read once an hour and
+# whenever the key changes
+_model_lists: dict[tuple[uuid.UUID, str], tuple[datetime, list[str]]] = {}
 
 
 def month_start(now: datetime) -> datetime:
@@ -73,9 +75,10 @@ class Gateway:
     # --- resolution ---------------------------------------------------------------------------
     def _models(self, conn: Connection, provider: AnthropicProvider) -> list[str]:
         now = self.clock.now()
-        cached = _model_lists.get(conn.id)
+        key = (conn.id, conn.secret_encrypted)
+        cached = _model_lists.get(key)
         if cached is None or now - cached[0] > MODEL_LIST_TTL:
-            cached = _model_lists[conn.id] = (now, provider.list_models())
+            cached = _model_lists[key] = (now, provider.list_models())
         return cached[1]
 
     def _resolve(
@@ -88,37 +91,48 @@ class Gateway:
             if ws.model_preset_id
             else select(ModelPreset).where(ModelPreset.name == DEFAULT_PRESET)
         )
+        why = "missing"  # tells the user what to do: no key, a key that fails, or neither
         for candidate in preset.roles.get(role, []) if preset else []:
             name, model = candidate["provider"], candidate["model"]
             conn = db.scalar(
-                select(Connection).where(
-                    Connection.workspace_id == ws.id,
-                    Connection.kind == name,
-                    Connection.status == "ok",
-                )
+                select(Connection).where(Connection.workspace_id == ws.id, Connection.kind == name)
             )
             price = db.scalar(
                 select(ModelPrice).where(ModelPrice.provider == name, ModelPrice.model == model)
             )
-            if conn is None or price is None or name not in self.providers:
+            if conn is None or name not in self.providers:
+                continue
+            if conn.status != "ok":
+                why = "key"
+                continue
+            why = "unavailable"
+            if price is None:
                 continue
             provider = self.providers[name](self.box.decrypt(conn.secret_encrypted))
             if model in self._models(conn, provider):
                 return provider, name, model, price
-        raise UserFacingError("ai.missing.what", "ai.missing.tried", "ai.missing.todo", status=409)
+        texts = {
+            "missing": ("ai.missing.what", "ai.missing.tried", "ai.missing.todo"),
+            "key": ("provider.key.what", "provider.key.tried", "provider.key.todo"),
+            "unavailable": ("ai.unavailable.what", "ai.unavailable.tried", "ai.unavailable.todo"),
+        }[why]
+        raise UserFacingError(*texts, status=409)
 
     def _check_budget(self, db: Session, ws: Workspace, price: ModelPrice) -> None:
-        """Refuses before the call if even its dearest outcome would pass the monthly limit."""
-        spent = db.scalar(
-            select(func.coalesce(func.sum(UsageLog.cost_usd), 0)).where(
-                UsageLog.workspace_id == ws.id,
-                UsageLog.created_at >= month_start(self.clock.now()),
-            )
-        )
+        """Refuses before the call if even its dearest outcome would pass the monthly limit.
+        A call whose cost is unknown (sent, no answer) counts as its dearest outcome.
+        shortcut: two workers checking at the same moment can both pass and overshoot by one
+        call; take a lock per workspace here when more than one worker runs."""
         worst = (
             MAX_INPUT_TOKENS * price.input_usd_per_mtok
             + MAX_OUTPUT_TOKENS * price.output_usd_per_mtok
         ) / MTOK
+        spent = db.scalar(
+            select(func.coalesce(func.sum(func.coalesce(UsageLog.cost_usd, worst)), 0)).where(
+                UsageLog.workspace_id == ws.id,
+                UsageLog.created_at >= month_start(self.clock.now()),
+            )
+        )
         if Decimal(spent or 0) + worst > Decimal(ws.monthly_budget_usd):
             raise UserFacingError("budget.what", "budget.tried", "budget.todo", status=402)
 
@@ -148,7 +162,9 @@ class Gateway:
             try:
                 answer = provider.tag(model, jpeg, prompt, TAG_SCHEMA)
             except UserFacingError as err:
-                self._log(ws, "tagger", name, model, ok=False, detail=err.details)
+                # An error answer costs nothing; no answer at all leaves the cost unknown (None).
+                cost = None if isinstance(err, NoAnswer) else Decimal(0)
+                self._log(ws, "tagger", name, model, ok=False, detail=err.details, cost_usd=cost)
                 raise
             data = answer.data or {}
             usable = (
