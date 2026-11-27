@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-xl font-bold">{{ t("dev.outbox.title") }}</h1>
+{% for m in mails %}
+<article class="mt-4 border p-2"><b>{{ m.subject }}</b> <span>{{ m.to }}</span><pre class="whitespace-pre-wrap">{{ m.text }}</pre></article>
+{% else %}
+<p class="mt-2">{{ t("dev.outbox.empty") }}</p>
+{% endfor %}
+{% endblock %}

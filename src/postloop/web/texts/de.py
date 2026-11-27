@@ -11,6 +11,8 @@ TEXTS: dict[str, str] = {
     "error.label.what": "Was passiert ist",
     "error.label.tried": "Was wir versucht haben",
     "error.label.todo": "Was du tun kannst",
+    "dev.outbox.title": "Gesendete E-Mails (nur zum Ausprobieren)",
+    "dev.outbox.empty": "Noch keine E-Mails verschickt.",
     "error.details.toggle": "Technische Einzelheiten",
 }
 
