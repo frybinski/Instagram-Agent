@@ -50,19 +50,32 @@ def echo_example(key: str, fail_first: int = 0) -> None:
         raise RuntimeError(f"planned failure {runs}")
 
 
+def _failed(workspace_id: uuid.UUID, asset_id: uuid.UUID, err: UserFacingError) -> bool:
+    """Counts a failure that may pass by itself, in its own transaction. True: gave up."""
+    with Session(get_engine()) as db, db.begin():
+        return media.note_temporary_failure(db, workspace_id, asset_id, err)
+
+
 def _tag(workspace_id: uuid.UUID, asset_id: uuid.UUID) -> None:
     ports = build_ports(get_settings(), get_engine())
     try:
         with Session(get_engine()) as db, db.begin():
             media.tag_asset(db, ports.storage, ports.models, workspace_id, asset_id)
+    except media.NotThereYet:
+        raise
     except TemporaryError as err:  # the provider may be back soon: the catch-up run tries again
-        with Session(get_engine()) as db, db.begin():
-            gave_up = media.note_temporary_failure(db, workspace_id, asset_id, err)
-        if not gave_up:
+        if not _failed(workspace_id, asset_id, err):
             raise
     except UserFacingError as err:  # key, credit, monthly limit, ...: shown at the picture
         with Session(get_engine()) as db, db.begin():
             media.set_tag_error(db, workspace_id, asset_id, err)
+    except Exception:  # a bug or a missing file: counted too, or the picture would wait forever
+        unexpected = TemporaryError(
+            "error.what.unexpected", "error.tried.unexpected", "error.todo.unexpected"
+        )
+        if not _failed(workspace_id, asset_id, unexpected):
+            raise
+        log.exception("tagging gave up on picture %s", asset_id)
 
 
 # Deferred by the upload while its transaction may still be open: a picture that is not there
@@ -70,7 +83,7 @@ def _tag(workspace_id: uuid.UUID, asset_id: uuid.UUID) -> None:
 # a provider that is down is left to the catch-up run, so no request goes out in quick bursts.
 @queue.task(
     name="tag_asset",
-    retry=RetryStrategy(max_attempts=4, wait=3, retry_exceptions=[LookupError]),
+    retry=RetryStrategy(max_attempts=4, wait=3, retry_exceptions=[media.NotThereYet]),
 )
 def tag_asset(workspace_id: str, asset_id: str) -> None:
     _tag(uuid.UUID(workspace_id), uuid.UUID(asset_id))

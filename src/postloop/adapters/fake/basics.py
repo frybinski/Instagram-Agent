@@ -33,6 +33,9 @@ class FakeStorage:
         self.root = root
 
     def _path(self, key: str) -> Path:
+        # ".." anywhere: "ws/<mine>/../<theirs>/x" stays inside the root but leaves the workspace
+        if key.startswith("/") or ".." in key.split("/"):
+            raise ValueError("key escapes storage root")
         p = (self.root / key).resolve()
         if not p.is_relative_to(self.root.resolve()):
             raise ValueError("key escapes storage root")

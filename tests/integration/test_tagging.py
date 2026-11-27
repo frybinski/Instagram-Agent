@@ -98,7 +98,7 @@ def test_catch_up_job_tags_what_was_left_behind(browser: Factory, engine: Engine
 
 
 def test_job_for_a_picture_that_is_not_there_fails_so_it_is_retried() -> None:
-    with pytest.raises(LookupError):
+    with pytest.raises(media.NotThereYet):
         tasks.tag_asset(str(uuid.uuid4()), str(uuid.uuid4()))
 
 
@@ -216,7 +216,7 @@ def test_provider_that_is_down_is_tried_again_not_shown_as_final(
     asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
     with Session(engine) as db:
         a = db.get_one(MediaAsset, uuid.UUID(asset))
-        with pytest.raises(TemporaryError):  # the job fails, so the queue repeats it
+        with pytest.raises(TemporaryError):  # the job fails; the catch-up run tries again
             tasks.tag_asset(str(a.workspace_id), asset)
         db.refresh(a)
         assert a.tag_error is None and media.untagged_assets(db) == [(a.workspace_id, a.id)]
@@ -262,3 +262,55 @@ def test_provider_that_stays_down_is_given_up_after_a_while(
     b.post(f"/media/{asset}/retag")  # the user may start it again
     with Session(engine) as db:
         assert db.get_one(MediaAsset, uuid.UUID(asset)).tag_attempts == 0
+
+
+def test_any_other_failure_is_counted_too_and_ends_with_a_message(
+    browser: Factory, engine: Engine, refusing: type[Refusing], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def tag_image(self: Refusing, ws: uuid.UUID, req: TagRequest) -> TagResult:
+        raise KeyError("stored file is gone")  # as when the gateway cannot load the picture
+
+    monkeypatch.setattr(refusing, "tag_image", tag_image)
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    queue.connector.reset()  # type: ignore[attr-defined]
+    for _ in range(media.MAX_TEMPORARY_FAILURES + 2):
+        tasks.tag_pending_assets(0)
+    detail = b.c.get(f"/media/{asset}").text
+    assert "Etwas ist schiefgegangen." in detail and PENDING not in detail  # not waiting forever
+    with Session(engine) as db:
+        assert media.untagged_assets(db) == []
+
+
+def test_pressing_detect_again_several_times_is_one_job(browser: Factory, run_jobs: Run) -> None:
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    queue.connector.reset()  # type: ignore[attr-defined]
+    for _ in range(3):
+        assert b.post(f"/media/{asset}/retag").status_code == 303
+    waiting = [j for j in queue.connector.jobs.values() if j["task_name"] == "tag_asset"]  # type: ignore[attr-defined]
+    assert len(waiting) == 1
+
+
+def test_waiting_pictures_of_one_workspace_do_not_crowd_out_another(db: Session) -> None:
+    crowd, other = make_workspace(db, "Viele"), make_workspace(db, "Eins")
+
+    def waiting(ws_id: uuid.UUID, n: int) -> None:
+        db.add(
+            MediaAsset(
+                workspace_id=ws_id,
+                sha256=f"{n:064d}",
+                original_filename="x.jpg",
+                source="upload",
+                status="ready",
+                tag_error={"what": "ai.missing.what", "tried": "", "todo": ""},
+            )  # fmt: skip
+        )
+
+    for n in range(60):
+        waiting(crowd.id, n)
+    waiting(other.id, 999)
+    db.flush()
+    picked = {ws for _ in range(40) for ws, _asset in media.untagged_assets(db)}
+    assert other.id in picked  # sooner or later its turn comes; a fixed order never gave it one

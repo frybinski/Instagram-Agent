@@ -58,8 +58,15 @@ def test_storage(storage: Storage) -> None:
 
 
 def test_storage_rejects_path_escape(storage: Storage) -> None:
-    with pytest.raises(ValueError):
-        storage.put("../evil", b"x", "text/plain")
+    for key in (
+        "../evil",
+        "ws/a/../b/x.jpg",
+        "/etc/passwd",
+    ):  # the middle one stays inside the root
+        with pytest.raises(ValueError):
+            storage.put(key, b"x", "text/plain")
+        with pytest.raises(ValueError):
+            storage.get(key)
 
 
 def test_mailer(mailer: Mailer) -> None:

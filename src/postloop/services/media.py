@@ -3,7 +3,7 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,10 @@ LOW_CONFIDENCE = 0.6  # below it the page asks the user to check the tag
 MAX_TEMPORARY_FAILURES = 6  # with the catch-up run every 5 minutes: about half an hour
 # Refused before any request went out, so asking again costs nothing.
 FREE_TO_RETRY = ("budget.what", "ai.missing.what", "ai.unavailable.what")
+
+
+class NotThereYet(Exception):
+    """The picture's row is not committed yet (or is gone): its upload may still be running."""
 
 
 @dataclass
@@ -215,7 +219,7 @@ def tag_asset(
     """Asks the tagger and writes the model's row only. Safe to run twice."""
     asset = get_asset(db, workspace_id, asset_id)
     if asset is None or asset.jpeg_key is None:
-        raise LookupError(f"no such picture (yet): {asset_id}")  # the job tries again
+        raise NotThereYet(asset_id)  # the job tries again in a moment
     key = asset.jpeg_key
     result = models.tag_image(workspace_id, TagRequest(asset.sha256, lambda: storage.get(key)))
     if not 0 <= result.confidence <= 1:
@@ -277,7 +281,8 @@ def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.
     """(workspace, picture) of ready pictures the model has not tagged yet, across workspaces:
     only for the catch-up job, which then works on each one inside its workspace.
     Pictures that gave up wait for "detect again", except where trying again is free and may
-    succeed by now (monthly limit, no key yet); those come after the ones never tried."""
+    succeed by now (monthly limit, no key yet); those come after the ones never tried. Within
+    both groups the choice is random, so no workspace can crowd out the others for good."""
     tagged = select(AssetTag.asset_id).where(
         AssetTag.origin == "model", AssetTag.schema_version == VERSION
     )
@@ -289,7 +294,7 @@ def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.
             MediaAsset.tag_error.is_(None) | waiting,
             MediaAsset.id.not_in(tagged),
         )
-        .order_by(MediaAsset.tag_error.is_not(None), MediaAsset.created_at)
+        .order_by(MediaAsset.tag_error.is_not(None), func.random())
         .limit(limit)
     )
     return [(ws, asset) for ws, asset in rows]

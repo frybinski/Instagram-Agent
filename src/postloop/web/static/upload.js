@@ -10,7 +10,7 @@ form?.addEventListener("submit", async (event) => {
   for (const file of form.elements.files.files) {
     const row = document.createElement("li");
     const bar = document.createElement("progress");
-    row.className = "rounded border bg-white p-2";
+    row.className = "rounded border bg-white p-2 break-all";
     row.textContent = file.name + " ";
     row.append(bar);
     results.append(row);
@@ -25,7 +25,9 @@ form?.addEventListener("submit", async (event) => {
       request.onloadend = done;
       request.send(body);
     });
-    if (request.status === 200) row.outerHTML = request.responseText;
+    // a redirect (session ended) also ends in status 200, but on another page
+    const answered = request.status === 200 && new URL(request.responseURL).pathname === "/media";
+    if (answered) row.outerHTML = request.responseText;
     else row.textContent = file.name + " " + form.dataset.failed;
   }
   const added = [...results.querySelectorAll("[data-asset-id]")].map((li) => li.dataset.assetId);

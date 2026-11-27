@@ -40,7 +40,10 @@ def test_bad_file_does_not_stop_the_others(browser: Factory, engine: Engine) -> 
     b = member(browser)
     page = b.upload(("brief.txt", b"kein bild"), ("klein.jpg", picture(size=(100, 100))),
                     ("gut.png", picture(fmt="PNG"))).text  # fmt: skip
-    assert "Das ist kein Bild." in page and "Dieses Bild ist zu klein." in page
+    assert (
+        "Diese Datei können wir nicht als Foto lesen." in page
+        and "Dieses Bild ist zu klein." in page
+    )
     assert count(engine) == 1 and len(ids(page)) == 1
 
 
@@ -80,7 +83,8 @@ def test_delete_removes_picture_and_files(browser: Factory, engine: Engine) -> N
     assert count(engine) == 0 and b.c.get(thumb).status_code == 404
     assert "weg.jpg" not in b.c.get("/media").text
     with engine.connect() as c:
-        assert c.execute(text("select action from audit_log order by created_at desc")).scalar()
+        actions = c.execute(text("select action from audit_log")).scalars().all()
+    assert "media.deleted" in actions
 
 
 def test_other_workspace_can_neither_see_nor_fetch_nor_change(
@@ -94,12 +98,16 @@ def test_other_workspace_can_neither_see_nor_fetch_nor_change(
     assert "a1.jpg" not in b.c.get("/media").text
     assert b.c.get(f"/media/{first}").status_code == 404
     assert b.c.get(thumb).status_code == 404  # a guessed or copied link
-    assert b.c.get(thumb.replace("thumb.jpg", "../../../../x")).status_code == 404
+    # climbing out of the own folder into theirs: sent encoded, or the client would tidy it away
+    own = re.search(r'href="/media/([0-9a-f-]{36})"', b.upload(("b1.jpg", picture("green"))).text)
+    mine = b.c.get("/media").text.split("/fake-files/ws/")[1].split("/")[0]
+    theirs = thumb.split("/fake-files/ws/")[1].split("?")[0]
+    assert own and b.c.get(f"/fake-files/ws/{mine}/%2e%2e/{theirs}").status_code == 404
     assert browser().c.get(thumb).status_code == 303  # not logged in
     assert b.post(f"/media/{first}/delete").status_code == 404
     form = {"csrf_token": b.c.cookies["csrf"], "asset_ids": [first, second]}
     b.c.post("/media/series", data=form)
-    assert count(engine) == 2 and count(engine, "media_series") == 0
+    assert count(engine) == 3 and count(engine, "media_series") == 0
     assert a.c.get(thumb).status_code == 200
     assert b.upload(("a1.jpg", picture("red"))).text.count(DUPLICATE) == 0  # no duplicate across
 
@@ -108,3 +116,22 @@ def test_upload_script_gets_one_answer_per_file(browser: Factory) -> None:
     b = member(browser)
     part = b.upload(("eins.jpg", picture()), partial="1").text
     assert part.strip().startswith("<li") and "data-asset-id=" in part and "<html" not in part
+
+
+def test_duplicate_hint_never_points_into_another_workspace(browser: Factory) -> None:
+    a = member(browser, "a@example.com", "Laden A")
+    theirs = ids(a.upload(("gleich.jpg", picture("red"))).text)[0]
+    b = member(browser, "b@example.com", "Laden B")
+    mine = ids(b.upload(("gleich.jpg", picture("red"))).text)[0]  # same file, own copy
+    again = b.upload(("gleich.jpg", picture("red"))).text
+    assert DUPLICATE in again and f"/media/{mine}" in again and theirs not in again
+
+
+def test_series_of_another_workspace_cannot_be_dissolved(browser: Factory, engine: Engine) -> None:
+    a = member(browser, "a@example.com", "Laden A")
+    a.upload(("s1.jpg", picture("red")), ("s2.jpg", picture("blue")), together="1")
+    with engine.connect() as c:
+        series = c.execute(text("select id from media_series")).scalar_one()
+    b = member(browser, "b@example.com", "Laden B")
+    b.post(f"/media/series/{series}/dissolve")
+    assert count(engine, "media_series") == 1 and a.c.get("/media").text.count(">Serie<") == 2

@@ -32,6 +32,7 @@ def settings(
         conn=conn,
         checked=checked.astimezone(ZoneInfo(auth.workspace.timezone)) if checked else None,
         spent=connections.spent_this_month(db, auth.workspace.id, ports.clock.now()),
+        unanswered=connections.unanswered_this_month(db, auth.workspace.id, ports.clock.now()),
     )
 
 

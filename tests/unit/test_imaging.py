@@ -117,3 +117,44 @@ def test_unusable_files_get_an_understandable_error(data: bytes, key: str) -> No
     with pytest.raises(UserFacingError) as err:
         normalize(data)
     assert err.value.what == key
+
+
+def test_comment_is_removed_even_without_a_colour_profile() -> None:
+    raw = io.BytesIO()
+    upright().save(raw, "JPEG", comment=b"Notiz-im-Bild")
+    assert b"Notiz-im-Bild" in raw.getvalue()
+    assert b"Notiz-im-Bild" not in normalize(raw.getvalue()).jpeg
+
+
+def test_small_file_with_too_many_pixels_is_refused_before_decoding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = io.BytesIO()
+    Image.new("L", (8000, 7000)).save(out, "PNG")  # 56 megapixels in a few kilobytes
+    assert len(out.getvalue()) < 200_000
+    monkeypatch.setattr(
+        "postloop.domain.imaging.ImageOps.exif_transpose", lambda img: 1 / 0
+    )  # never decoded
+    with pytest.raises(UserFacingError) as err:
+        normalize(out.getvalue())
+    assert err.value.what == "image.large.what"
+
+
+@pytest.mark.parametrize("crash", [TypeError("bad tag"), __import__("struct").error("short")])
+def test_whatever_the_decoder_raises_becomes_damaged(
+    monkeypatch: pytest.MonkeyPatch, crash: Exception
+) -> None:
+    def broken(img: object) -> None:
+        raise crash  # as a few files with damaged rotation data do
+
+    monkeypatch.setattr("postloop.domain.imaging.ImageOps.exif_transpose", broken)
+    with pytest.raises(UserFacingError) as err:
+        normalize(encode(upright()))
+    assert err.value.what == "image.broken.what"
+
+
+def test_sixteen_bit_grey_keeps_its_brightness() -> None:
+    out = io.BytesIO()
+    Image.new("I;16", (400, 400), 0x2000).save(out, "PNG")  # dark grey, an eighth of full scale
+    r, g, b = Image.open(io.BytesIO(normalize(out.getvalue()).jpeg)).getpixel((200, 200))  # type: ignore[misc]
+    assert 25 <= r <= 40 and r == g == b

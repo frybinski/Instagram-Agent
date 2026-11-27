@@ -43,3 +43,29 @@ def test_tag_appears_and_a_correction_survives_detecting_again(
     assert page.inner_text("#tags p") == corrected  # R9: the correction stays
     assert page.input_value("select[name=motif]") == other
     assert_mobile_ok(page)
+
+
+def test_what_the_user_picks_while_waiting_is_not_reset(page: Page, base_url: str) -> None:
+    page.set_viewport_size({"width": 375, "height": 667})
+    sign_in(page, base_url)
+    page.goto(f"{base_url}/media")
+    page.set_input_files(
+        "input[name=files]",
+        [
+            {"name": f"kerze-{i}.jpg", "mimeType": "image/jpeg", "buffer": picture((i * 90, 0, 0))}
+            for i in range(2)
+        ],
+    )
+    page.click("#upload button")
+    page.wait_for_selector("#grid >> text=Wird gerade erkannt")  # nothing tags them in this test
+    page.check("#grid input[type=checkbox] >> nth=0")
+    page.wait_for_timeout(2600)  # the grid asked the server again in the meantime
+    assert page.is_checked("#grid input[type=checkbox] >> nth=0")
+    page.click("#grid a")
+    page.select_option("select[name=motif]", "person")
+    page.wait_for_timeout(2600)
+    assert page.input_value("select[name=motif]") == "person"
+    page.click("#tags form button")
+    assert "Person" in page.inner_text("#tags p") and "von dir festgelegt" in page.inner_text(
+        "#tags p"
+    )

@@ -4,12 +4,12 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from postloop.db.audit import write_audit
 from postloop.domain.errors import UserFacingError
-from postloop.models import Connection, UsageLog
+from postloop.models import Connection, MediaAsset, UsageLog
 from postloop.ports import ModelGateway
 from postloop.ports.types import Provider
 from postloop.secrets import SecretBox
@@ -50,6 +50,12 @@ def save_key(
     write_audit(
         db, workspace_id, "connection.saved", "connection", conn.id, user_id, {"kind": kind}
     )
+    # A working key is a fresh start: pictures that gave up are picked up by the catch-up run.
+    db.execute(
+        update(MediaAsset)
+        .where(MediaAsset.workspace_id == workspace_id, MediaAsset.tag_error.is_not(None))
+        .values(tag_error=None, tag_attempts=0)
+    )
     return conn
 
 
@@ -80,3 +86,17 @@ def spent_this_month(db: Session, workspace_id: uuid.UUID, now: datetime) -> Dec
         )
     )
     return Decimal(total or 0)
+
+
+def unanswered_this_month(db: Session, workspace_id: uuid.UUID, now: datetime) -> int:
+    """Requests that went out without an answer: their cost is unknown, so each one counts
+    against the monthly limit as if it had been as dear as it can get."""
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    count = db.scalar(
+        select(func.count()).where(
+            UsageLog.workspace_id == workspace_id,
+            UsageLog.created_at >= start,
+            UsageLog.cost_usd.is_(None),
+        )
+    )
+    return int(count or 0)

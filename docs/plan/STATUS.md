@@ -32,6 +32,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M1-05 | Erster echter Modellzugang (Anthropic direkt) | M1-04 | fertig | Risikopaket; ADR 0003; **echter Test mit Schlüssel offen (Mensch)** |
 | M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | fertig | |
 | M1-07 | Funde der Prüfung M1-05 | M1-05 | fertig | Befunde 1 bis 5, 8, 10, 11 aus `docs/milestones/M1-05-pruefung.md` |
+| M1-08 | Funde der Prüfung M1 | M1-06 | fertig | schwerer Fund F1 und F2 bis F8, F10 bis F12, F15, F22 aus `docs/milestones/M1-pruefung.md` |
 | – | Prüfung M1 | M1-06 | offen | |
 
 ## M2 · Instagram lesen

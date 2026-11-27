@@ -5,6 +5,7 @@
 <p class="mt-2"><a class="inline-block min-h-11 underline" href="/team">{{ t("nav.team") }}</a></p>
 <h2 class="mt-4 text-xl font-semibold">{{ t("ai.title") }}</h2>
 <p class="mt-1">{{ t("ai.spent", spent=("%.2f"|format(spent))|replace(".", ","), budget=("%.2f"|format(auth.workspace.monthly_budget_usd))|replace(".", ",")) }}</p>
+{% if unanswered %}<p>{{ t("ai.spent.unanswered", count=unanswered) }}</p>{% endif %}
 {% if conn %}
 <p class="mt-2">{{ t("ai.key.saved", hint=conn.secret_hint) }}
   {% if conn.status != "ok" %}<span class="rounded bg-amber-200 px-1" role="alert">{{ t("ai.key.invalid") }}</span>{% endif %}

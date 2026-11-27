@@ -22,7 +22,10 @@ def test_upload_script_answers_per_file_and_refreshes_the_grid(page: Page, base_
     answers = page.inner_text("#results")
     assert page.locator("#results li").count() == 5
     assert answers.count("ist jetzt in deiner Bibliothek.") == 3
-    assert "schon in deiner Bibliothek" in answers and "Das ist kein Bild." in answers
+    assert (
+        "schon in deiner Bibliothek" in answers
+        and "Diese Datei können wir nicht als Foto lesen." in answers
+    )
     assert page.locator("#grid span", has_text="Serie").count() == 3  # "gehören zusammen"
     assert_mobile_ok(page)
     page.click("#grid a")

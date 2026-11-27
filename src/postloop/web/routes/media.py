@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
+from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy.orm import Session
 
 from postloop.adapters.upload_source import UploadSource
@@ -36,7 +37,12 @@ def _library(
 
 
 def _tag_later(auth: Auth, asset_id: uuid.UUID) -> None:
-    tasks.tag_asset.defer(workspace_id=str(auth.workspace.id), asset_id=str(asset_id))
+    try:  # while one job for this picture waits, a second one would only cost twice
+        tasks.tag_asset.configure(queueing_lock=f"tag-{asset_id}").defer(
+            workspace_id=str(auth.workspace.id), asset_id=str(asset_id)
+        )
+    except AlreadyEnqueued:
+        pass
 
 
 @router.get("/media", response_class=HTMLResponse)
