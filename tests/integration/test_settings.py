@@ -76,3 +76,19 @@ def test_server_without_master_key_says_so(engine: Engine) -> None:
     assert r.status_code == 503 and "können hier noch nicht gespeichert werden" in r.text
     assert stored(engine) == []
     _wipe(engine)
+
+
+def test_requests_without_an_answer_are_named_next_to_the_spending(
+    browser: Factory, engine: Engine
+) -> None:
+    b = member(browser)
+    assert "ohne Antwort" not in b.c.get("/settings").text
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into usage_log (id, workspace_id, created_at, role, provider, model,"
+                " prompt_version, cost_usd, ok, detail) select gen_random_uuid(), id, now(),"
+                " 'tagger', 'anthropic', 'm', 'v', null, false, '' from workspace"
+            )
+        )
+    assert "Anfragen ohne Antwort in diesem Monat: 1." in b.c.get("/settings").text

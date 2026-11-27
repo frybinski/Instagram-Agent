@@ -49,7 +49,7 @@ class FakeStorage:
     def get(self, key: str) -> bytes:
         try:
             return self._path(key).read_bytes()
-        except FileNotFoundError:
+        except OSError:  # missing, a folder, a name the file system refuses
             raise KeyError(key) from None
 
     def delete(self, key: str) -> None:

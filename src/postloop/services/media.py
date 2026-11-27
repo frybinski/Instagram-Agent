@@ -3,7 +3,7 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -283,8 +283,10 @@ def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.
     Pictures that gave up wait for "detect again", except where trying again is free and may
     succeed by now (monthly limit, no key yet); those come after the ones never tried. Within
     both groups the choice is random, so no workspace can crowd out the others for good."""
-    tagged = select(AssetTag.asset_id).where(
-        AssetTag.origin == "model", AssetTag.schema_version == VERSION
+    tagged = exists().where(
+        AssetTag.asset_id == MediaAsset.id,
+        AssetTag.origin == "model",
+        AssetTag.schema_version == VERSION,
     )
     waiting = MediaAsset.tag_error["what"].astext.in_(FREE_TO_RETRY)
     rows = db.execute(
@@ -292,7 +294,7 @@ def untagged_assets(db: Session, limit: int = 50) -> list[tuple[uuid.UUID, uuid.
         .where(
             MediaAsset.status == "ready",
             MediaAsset.tag_error.is_(None) | waiting,
-            MediaAsset.id.not_in(tagged),
+            ~tagged,
         )
         .order_by(MediaAsset.tag_error.is_not(None), func.random())
         .limit(limit)

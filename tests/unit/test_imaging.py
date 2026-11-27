@@ -158,3 +158,11 @@ def test_sixteen_bit_grey_keeps_its_brightness() -> None:
     Image.new("I;16", (400, 400), 0x2000).save(out, "PNG")  # dark grey, an eighth of full scale
     r, g, b = Image.open(io.BytesIO(normalize(out.getvalue()).jpeg)).getpixel((200, 200))  # type: ignore[misc]
     assert 25 <= r <= 40 and r == g == b
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_file_cut_off_anywhere_is_an_understandable_error(fmt: str) -> None:
+    whole = encode(upright(), fmt)
+    for cut in sorted({*range(1, 200, 7), *range(200, len(whole), max(1, len(whole) // 40))}):
+        with pytest.raises(UserFacingError):  # never anything else: the upload must go on
+            normalize(whole[:cut])

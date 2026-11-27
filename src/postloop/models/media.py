@@ -36,7 +36,9 @@ class MediaAsset(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     series_position: Mapped[int | None] = mapped_column(default=None)
     description: Mapped[str | None] = mapped_column(Text, default=None)  # from the tagger
     # Why tagging gave up: {"what", "tried", "todo"} text keys. Cleared by "detect again".
-    tag_error: Mapped[dict[str, str] | None] = mapped_column(JSONB, default=None)
+    # none_as_null: setting it back to None must store SQL NULL, not the JSON value null,
+    # or "tag_error IS NULL" would never find the picture again.
+    tag_error: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True), default=None)
     tag_attempts: Mapped[int] = mapped_column(default=0, server_default="0")  # failed in a row
 
     def key(self, name: str) -> str:

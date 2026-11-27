@@ -33,7 +33,8 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | fertig | |
 | M1-07 | Funde der Prüfung M1-05 | M1-05 | fertig | Befunde 1 bis 5, 8, 10, 11 aus `docs/milestones/M1-05-pruefung.md` |
 | M1-08 | Funde der Prüfung M1 | M1-06 | fertig | schwerer Fund F1 und F2 bis F8, F10 bis F12, F15, F22 aus `docs/milestones/M1-pruefung.md` |
-| – | Prüfung M1 | M1-06 | offen | |
+| M1-09 | Funde der Nachprüfung M1-08 | M1-08 | fertig | N1 bis N4, N6, N7, N11 aus `docs/milestones/M1-pruefung.md`; nicht mehr unabhängig nachgeprüft |
+| – | Prüfung M1 | M1-06, M1-08, M1-09 | fertig | geprüft am 2026-11-27: ein schwerer Fund (F1), behoben und unabhängig nachgeprüft; kein schwerer Fund offen. Vom Menschen offen: echter Modellaufruf, `docker compose up` |
 
 ## M2 · Instagram lesen
 

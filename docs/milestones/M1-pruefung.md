@@ -4,7 +4,7 @@ Geprüft nach `docs/plan/README.md`, Abschnitt „Prüfung“, von einer unabhä
 
 ## Ergebnis
 
-**Ein schwerer Fund (F1), behoben in M1-08.** Dazu sechs mittlere und siebzehn niedrige Funde. Die Nachprüfung von M1-08 steht am Ende dieser Datei.
+**Ein schwerer Fund (F1), behoben in M1-08 und unabhängig nachgeprüft: geschlossen.** Dazu sechs mittlere und sechzehn niedrige Funde. Die Nachprüfung von M1-08 (Abschnitt 6) fand nichts Schweres, aber drei neue mittlere Fehler in den Korrekturen; sie sind in M1-09 behoben. **Damit ist kein schwerer Fund offen.** M1-09 selbst ist nicht mehr unabhängig nachgeprüft.
 
 ## 1. `make check`
 
@@ -85,3 +85,27 @@ Nichts übersprungen oder gelöscht. Schwachstellen, alle in M1-08 behoben: eine
 - Docker, das Volume `fake-files`, S3 gegen MinIO.
 - Der echte Modellaufruf; die hinterlegten Preise gegen die Quelle.
 - Ein echtes iPhone-Foto, fremde Farbräume, ein echtes Handy.
+
+## 6. Nachprüfung M1-08 (2026-11-27)
+
+Eine weitere unabhängige Sitzung hat die Korrekturen aus M1-08 geprüft (Commits `34ff9e8..c6239f6`). `make check` grün (152 Tests). Keine Tests abgeschwächt, übersprungen oder gelöscht.
+
+**F1 ist geschlossen.** Auf einem echten Server mit rohen Anfragezeilen, als angemeldeter Nutzer von B, 58 Schreibweisen (rohes `..`, `%2e%2e`, doppelt kodiert, `..%2f`, Backslash, führender Slash, absolute Pfade, leere Segmente, Nullbytes, überlange Zeichen, 100 000 Zeichen): überall 404, nie der Inhalt von A. Ohne die Korrektur scheitern beide Tests dazu. Schlüssel entstehen nur aus Arbeitsbereichs- und Bildkennung; kein anderer Weg nimmt einen Schlüssel vom Nutzer. Einziger Rest: ein Symlink im Speicherordner würde befolgt; den kann nur anlegen, wer ohnehin Dateizugriff hat.
+
+**Neue und verbleibende Funde:**
+
+| Nr. | Fund | Schwere | Stand |
+|---|---|---|---|
+| N1 | Neu durch M1-08: Nach „Schlüssel speichern“ standen aufgegebene Bilder für immer auf „Wird gerade erkannt“. Das Zurücksetzen schrieb den JSON-Wert `null` statt eines leeren Felds, der Nachlauf fand die Bilder nie | mittel | behoben in M1-09 |
+| N2 | Neu durch M1-08: Eine abgeschnittene oder im Kopf beschädigte Datei brach den ganzen Upload mit Fehler 500 ab | mittel | behoben in M1-09 |
+| N3 | Neu durch M1-08: Das Auswahlfeld zeigte nach dem Eintreffen des Tags das erste Motiv statt des erkannten; „Ändern“ ohne Auswahl hätte es als Korrektur gespeichert | mittel | behoben in M1-09 |
+| N4 | Seit M1-07, gleiche Ursache wie N1: „Neu erkennen“ nach einer Meldung konnte für immer hängen, wenn die Aufgabe verloren ging | mittel | behoben in M1-09 |
+| N5 | Fehlende Tests zu F6, F10, F11, F12, F16 und zur Wiederholung durch die Warteschlange | niedrig | Tests zu F6, F16 und zur Warteschlange in M1-09 ergänzt; F10 und F11 (Upload-Skript) bleiben ohne Test |
+| N6 | Dateiroute antwortete für einen Ordner oder einen überlangen Namen mit 500 statt 404 | niedrig | behoben in M1-09 |
+| N7 | Die Abfrage des Nachlaufs wurde ab etwa 250 000 getaggten Bildern sehr langsam | niedrig | behoben in M1-09 (`NOT EXISTS`); in der Größe nicht nachgemessen |
+| N8 | Ein zugelassenes Bild mit 50 Megapixeln belegt gemessen bis 770 MB; Kommentar und ADR nannten weniger | niedrig | Angaben berichtigt in M1-09. Der Verbrauch selbst bleibt |
+| N9 | Abgelehnt werden 64- und 108-Megapixel-Modi und iPhone-Panoramen (bis rund 63 Megapixel) | niedrig | offen; die Meldung sagt, was zu tun ist |
+| N10 | Nach abgelaufener Sitzung sagt der Upload nicht, dass man sich neu anmelden muss, und das Raster verschwindet | niedrig | offen |
+| N11 | „Dazu kommen 1 Anfragen“; Verweis auf diesen Abschnitt, bevor es ihn gab | niedrig | behoben in M1-09 |
+
+**Nicht geprüft:** der Wettlauf „Aufgabe startet, bevor die Anfrage gespeichert ist“ (nur gelesen), ein echter Dauer-Worker und zwei Worker zugleich, S3 gegen MinIO, Docker, der echte Modellaufruf, andere Browser als Chromium.

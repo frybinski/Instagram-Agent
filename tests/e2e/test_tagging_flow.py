@@ -67,3 +67,27 @@ def test_what_the_user_picks_while_waiting_is_not_reset(page: Page, base_url: st
     assert "Person" in page.inner_text("#tags p") and "von dir festgelegt" in page.inner_text(
         "#tags p"
     )
+
+
+def test_tag_arriving_while_the_page_is_open_cannot_be_saved_as_a_correction_by_accident(
+    page: Page, base_url: str, run_jobs: Callable[[], None]
+) -> None:
+    page.set_viewport_size({"width": 375, "height": 667})
+    sign_in(page, base_url)
+    page.goto(f"{base_url}/media")
+    page.set_input_files(
+        "input[name=files]", {"name": "kerze.jpg", "mimeType": "image/jpeg", "buffer": picture()}
+    )
+    page.click("#upload button")
+    page.wait_for_selector("#grid >> text=Wird gerade erkannt")
+    page.click("#grid a")  # the detail page, still waiting
+    assert page.input_value("select[name=motif]") == ""  # nothing chosen, not the first motif
+    worker(run_jobs)
+    waiting = "document.querySelector('#tags').innerText.includes('Wird gerade erkannt')"
+    page.wait_for_function(f"!{waiting}")  # the tag arrived by itself
+    page.click("#tags form button")  # "Ändern" without having chosen anything
+    page.wait_for_timeout(500)
+    assert "von dir festgelegt" not in page.inner_text("#tags")
+    page.reload()
+    assert "von dir festgelegt" not in page.inner_text("#tags")
+    assert page.input_value("select[name=motif]") != ""  # now it shows what the model found

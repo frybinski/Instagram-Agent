@@ -13,7 +13,7 @@ register_heif_opener()
 
 FORMATS = ["JPEG", "PNG", "WEBP", "HEIF"]  # recognised by content, never by file name
 MAX_BYTES = 25 * 1024 * 1024
-MAX_PIXELS = 50_000_000  # phone cameras reach 50 megapixels; decoded that is about 150 MB
+MAX_PIXELS = 50_000_000  # phone cameras reach 50 megapixels; decoding one takes up to 0.8 GB
 MAX_EDGE = 4096
 MIN_EDGE = 320
 THUMB_EDGE = 480
@@ -55,6 +55,10 @@ def normalize(data: bytes) -> NormalizedImage:
         raise UserFacingError("image.type.what", "image.type.tried", "image.type.todo") from None
     except Image.DecompressionBombError:
         raise large from None
+    except Exception as exc:  # a file cut off or damaged in its header
+        raise UserFacingError(
+            "image.broken.what", "image.broken.tried", "image.broken.todo", repr(exc)
+        ) from None
     if img.width * img.height > MAX_PIXELS:  # before decoding: a small file can unpack to gigabytes
         raise large
     try:

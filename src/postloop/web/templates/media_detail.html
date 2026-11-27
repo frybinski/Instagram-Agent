@@ -24,7 +24,10 @@
   {% if asset.description %}<p class="mt-1 text-stone-600">{{ asset.description }}</p>{% endif %}
   <form method="post" action="/media/{{ asset.id }}/motif" class="mt-2 flex gap-2">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <select id="motif" hx-preserve name="motif" aria-label="{{ t('media.motif') }}" class="min-h-11 min-w-0 flex-1 rounded border bg-white p-2">
+    {# kept across the refresh (hx-preserve), so it may be older than the text above: while it was
+       rendered without a motif it offers no value, and "required" stops an accidental save #}
+    <select id="motif" hx-preserve name="motif" required aria-label="{{ t('media.motif') }}" class="min-h-11 min-w-0 flex-1 rounded border bg-white p-2">
+      {% if not motif %}<option value="">{{ t("media.tag.choose") }}</option>{% endif %}
       {% for value in motifs %}<option value="{{ value }}" {{ "selected" if motif and motif.value == value }}>{{ schema_text("motif", value) }}</option>{% endfor %}
     </select>
     <button class="rounded border bg-white p-3 min-h-11">{{ t("media.tag.save") }}</button>

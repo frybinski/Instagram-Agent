@@ -314,3 +314,52 @@ def test_waiting_pictures_of_one_workspace_do_not_crowd_out_another(db: Session)
     db.flush()
     picked = {ws for _ in range(40) for ws, _asset in media.untagged_assets(db)}
     assert other.id in picked  # sooner or later its turn comes; a fixed order never gave it one
+
+
+FINAL = UserFacingError("provider.key.what", "provider.key.tried", "provider.key.todo")
+
+
+def given_up(
+    browser: Factory, monkeypatch: pytest.MonkeyPatch, run_jobs: Run
+) -> tuple[Browser, str]:
+    """A picture whose tagging ended with a message that only the user can resolve."""
+    refusing = Refusing
+    monkeypatch.setattr(refusing, "error", FINAL)
+    monkeypatch.setattr(
+        "postloop.jobs.tasks.build_ports", lambda s, e: _with(build_ports(s, e), refusing(e))
+    )
+    b = member(browser)
+    asset = ids(b.upload(("kerze.jpg", picture())).text)[0]
+    run_jobs()
+    assert "Dieser Zugangsschlüssel funktioniert nicht." in b.c.get(f"/media/{asset}").text
+    monkeypatch.setattr("postloop.jobs.tasks.build_ports", build_ports)  # the cause is gone
+    return b, asset
+
+
+def test_saving_a_key_lets_the_catch_up_run_tag_what_had_given_up(
+    browser: Factory, engine: Engine, run_jobs: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    b, asset = given_up(browser, monkeypatch, run_jobs)
+    assert b.post("/settings/ai", secret="sk-ant-api03-a-new-working-key-0000").status_code == 303
+    with engine.connect() as c:  # really empty, not a stored "nothing"
+        assert (
+            c.execute(text("select count(*) from media_asset where tag_error is null")).scalar()
+            == 1
+        )
+    tasks.tag_pending_assets(0)  # nobody presses anything
+    assert [origin for origin, _ in rows(engine)] == ["model"]
+    assert PENDING not in b.c.get(f"/media/{asset}").text
+
+
+def test_detect_again_whose_job_gets_lost_is_caught_up(
+    browser: Factory, engine: Engine, run_jobs: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    b, asset = given_up(browser, monkeypatch, run_jobs)
+    b.post(f"/media/{asset}/retag")
+    queue.connector.reset()  # type: ignore[attr-defined]  # the job never runs
+    tasks.tag_pending_assets(0)
+    assert [origin for origin, _ in rows(engine)] == ["model"]
+
+
+def test_queue_repeats_only_the_case_of_a_picture_not_saved_yet() -> None:
+    assert tasks.tag_asset.retry_strategy.retry_exceptions == [media.NotThereYet]  # type: ignore[union-attr]

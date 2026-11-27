@@ -135,3 +135,12 @@ def test_series_of_another_workspace_cannot_be_dissolved(browser: Factory, engin
     b = member(browser, "b@example.com", "Laden B")
     b.post(f"/media/series/{series}/dissolve")
     assert count(engine, "media_series") == 1 and a.c.get("/media").text.count(">Serie<") == 2
+
+
+def test_file_route_answers_not_found_for_anything_that_is_no_file(browser: Factory) -> None:
+    b = member(browser)
+    page = b.upload(("kerze.jpg", picture())).text
+    thumb = re.search(r'<img src="([^"]+thumb.jpg)[^"]*"', page).group(1)  # type: ignore[union-attr]
+    folder = thumb.rsplit("/", 1)[0]
+    for path in (folder, folder + "/", thumb + "/x", folder + "/" + "n" * 300):
+        assert b.c.get(path).status_code == 404, path
