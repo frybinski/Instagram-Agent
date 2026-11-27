@@ -30,14 +30,33 @@ MAX_PER_EMAIL = 5  # per 15 minutes
 MAX_PER_IP = 20  # per hour
 
 
+def valid_email(email: str) -> bool:
+    return "@" in email and len(email) <= 320
+
+
 def issue_link(
     request: Request, db: Session, ports: Ports, email: str, invited_to: str | None = None
 ) -> None:
+    """Mails a login link, unless this address or this client already got too many."""
     now, secret = ports.clock.now(), new_secret()
+    ip = request.client.host if request.client else ""
+    sent_email = db.scalar(
+        select(func.count()).where(
+            LoginToken.email == email, LoginToken.created_at > now - timedelta(minutes=15)
+        )
+    )
+    sent_ip = db.scalar(
+        select(func.count()).where(
+            LoginToken.ip == ip, LoginToken.created_at > now - timedelta(hours=1)
+        )
+    )
+    # Over the limit: say nothing different, just send no mail (does not reveal anything).
+    if (sent_email or 0) >= MAX_PER_EMAIL or (sent_ip or 0) >= MAX_PER_IP:
+        return
     db.add(
         LoginToken(
             email=email,
-            ip=request.client.host if request.client else "",
+            ip=ip,
             token_hash=sha256(secret),
             created_at=now,
             expires_at=now + timedelta(minutes=LINK_MINUTES),
@@ -64,26 +83,10 @@ def login_submit(
     db: Session = Depends(get_db, scope="function"),
     ports: Ports = Depends(get_ports),
 ) -> HTMLResponse:
-    email, ip, now = (
-        email.strip().lower(),
-        request.client.host if request.client else "",
-        ports.clock.now(),
-    )
-    if "@" not in email or len(email) > 320:
+    email = email.strip().lower()
+    if not valid_email(email):
         return render(request, "login.html", status=422, error="login.error.email")
-    sent_email = db.scalar(
-        select(func.count()).where(
-            LoginToken.email == email, LoginToken.created_at > now - timedelta(minutes=15)
-        )
-    )
-    sent_ip = db.scalar(
-        select(func.count()).where(
-            LoginToken.ip == ip, LoginToken.created_at > now - timedelta(hours=1)
-        )
-    )
-    # Over the limit: say nothing different, just send no mail (does not reveal anything).
-    if (sent_email or 0) < MAX_PER_EMAIL and (sent_ip or 0) < MAX_PER_IP:
-        issue_link(request, db, ports, email)
+    issue_link(request, db, ports, email)
     return render(request, "login_sent.html")
 
 
@@ -95,6 +98,7 @@ def verify_form(request: Request, token: str = "") -> HTMLResponse:
 
 @router.post("/login/verify")
 def verify_submit(
+    request: Request,
     token: str = Form(),
     db: Session = Depends(get_db, scope="function"),
     ports: Ports = Depends(get_ports),
@@ -121,9 +125,8 @@ def verify_submit(
             expires_at=now + timedelta(days=SESSION_DAYS),
         )
     )
-    resp = RedirectResponse("/", status_code=303)
-    resp.set_cookie("session", secret, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax")
-    return resp
+    request.state.session_secret = secret  # the middleware in main.py sets the cookie
+    return RedirectResponse("/", status_code=303)
 
 
 @router.get("/welcome", response_class=HTMLResponse)

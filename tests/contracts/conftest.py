@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine
 
-from postloop.adapters.fake.basics import FakeClock, FakeMailer, FakeMediaSource, FakeStorage
+from postloop.adapters.fake.basics import (
+    START,
+    FakeClock,
+    FakeMailer,
+    FakeMediaSource,
+    FakeStorage,
+)
 from postloop.adapters.fake.instagram import FakeInstagram
 from postloop.adapters.fake.models import FakeModelGateway
 from postloop.adapters.fake.state import State
@@ -23,7 +29,9 @@ def clean_state(engine: Engine) -> Iterator[None]:  # noqa: F811
 
 @pytest.fixture(params=["fake"])
 def clock(request: pytest.FixtureRequest, engine: Engine) -> FakeClock:  # noqa: F811
-    return FakeClock(engine)
+    c = FakeClock(engine)
+    c.set(START)  # a set clock stands still; unset it follows real time
+    return c
 
 
 @pytest.fixture(params=["fake"])

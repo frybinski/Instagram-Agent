@@ -15,8 +15,8 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M0-06 | Docker Compose und Demo-Daten | M0-03, M0-04, M0-05 | fertig | `docker compose up` vom Menschen zu prüfen (kein Daemon in der Sitzung) |
 | M0-07 | Abschluss Meilenstein 0 | M0-01 bis M0-06 | fertig | |
 | M0-08 | Speichern vor der Antwort | M0-07 | fertig | Fund F1 aus `docs/milestones/M0-pruefung.md` |
-| M0-09 | Testwächter und CI | M0-07 | offen | schwere Funde F2, F3; Beschreibung in `docs/milestones/M0-pruefung.md` |
-| M0-10 | Anmeldung härten | M0-08 | offen | schwerer Fund F4; Beschreibung in `docs/milestones/M0-pruefung.md` |
+| M0-09 | Testwächter und CI | M0-07 | fertig | Funde F2, F3, F8, F10 aus `docs/milestones/M0-pruefung.md` |
+| M0-10 | Anmeldung härten | M0-08 | fertig | Funde F4 bis F7; Client-Adresse hinter Caddy vom Menschen zu prüfen |
 | M0-11 | Fehlerseiten und CSRF für alle Routen | M0-08 | offen | mittel, blockiert M1 nicht; Beschreibung in `docs/milestones/M0-pruefung.md` |
 | – | Prüfung M0 | M0-07, M0-08 bis M0-10 | blockiert | geprüft am 2026-11-27: drei schwere Funde (M0-08 bis M0-10), danach kurze Nachprüfung; Bericht in `docs/milestones/M0-pruefung.md` |
 

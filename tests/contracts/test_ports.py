@@ -14,6 +14,7 @@ from postloop.adapters.fake.instagram import (
     history_post,
 )
 from postloop.adapters.fake.state import State
+from postloop.adapters.system_clock import SystemClock
 from postloop.ports import Clock, InstagramClient, Mailer, MediaSource, ModelGateway, Storage
 from postloop.ports.types import (
     ContainerRequest,
@@ -39,6 +40,10 @@ def test_fake_clock_is_adjustable(engine) -> None:  # type: ignore[no-untyped-de
     c.set(datetime(2026, 3, 1, tzinfo=UTC))
     c.advance(timedelta(hours=2))
     assert c.now() == datetime(2026, 3, 1, 2, tzinfo=UTC)
+
+
+def test_fake_clock_follows_real_time_until_set(engine) -> None:  # type: ignore[no-untyped-def]
+    assert abs(FakeClock(engine).now() - SystemClock().now()) < timedelta(seconds=5)
 
 
 def test_storage(storage: Storage) -> None:

@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event, text
 
 from postloop.adapters.fake.basics import FakeClock, FakeMailer
-from tests.integration.conftest import Browser
+from postloop.config import Settings
+from postloop.main import create_app
+from tests.integration.conftest import Browser, _wipe
 from tests.integration.isolation import WORKSPACE_ROUTES
 
 Factory = Callable[[], Browser]
@@ -134,3 +136,40 @@ def test_failed_save_shows_error_instead_of_success(
     finally:
         event.remove(engine, "commit", boom)
     assert r.status_code == 500 and "Etwas ist schiefgegangen" in r.text
+
+
+def test_login_limit_resets_with_time(
+    browser: Factory, engine: Engine, fake_clock: FakeClock
+) -> None:
+    b = browser()
+    for _ in range(6):
+        b.post("/login", email="oft@example.com")
+        fake_clock.advance(timedelta(minutes=16))
+    assert len(FakeMailer(engine).sent) == 6
+
+
+def test_session_cookie_is_secure_and_renewed(engine: Engine) -> None:
+    _wipe(engine)
+    app = create_app(Settings(fake_mode=True, public_base_url="https://shop.example"), engine)
+    b = Browser(TestClient(app, base_url="https://shop.example", follow_redirects=False), engine)
+    b.post("/login", email="x@example.com")
+    token = FakeMailer(engine).sent[-1].text.split("token=")[1].split()[0]
+    for r in (b.post("/login/verify", token=token), b.c.get("/")):  # login, then a later request
+        cookie = r.headers["set-cookie"]
+        assert "session=" in cookie and "Secure" in cookie and "Max-Age=2592000" in cookie
+    gone = b.post("/logout").headers["set-cookie"]
+    assert "Max-Age=0" in gone and "Max-Age=2592000" not in gone
+    _wipe(engine)
+
+
+def test_invite_checks_address_and_is_limited(browser: Factory, engine: Engine) -> None:
+    o = owner(browser)
+    r = o.post("/team/invite", email="kein-at-zeichen")
+    assert r.status_code == 422 and "stimmt so nicht" in r.text
+    assert o.post("/team/invite", email="a" * 400 + "@example.com").status_code == 422
+    for _ in range(7):
+        o.post("/team/invite", email="oft@example.com")
+        page = o.c.get("/team").text
+        mid = re.search(r"/team/([0-9a-f-]{36})/remove", page).group(1)  # type: ignore[union-attr]
+        o.post(f"/team/{mid}/remove")
+    assert len([m for m in FakeMailer(engine).sent if m.to == "oft@example.com"]) == 5

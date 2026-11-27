@@ -5,6 +5,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 
 from postloop.adapters.fake.state import State
+from postloop.adapters.system_clock import SystemClock
 from postloop.ports.types import Mail, SourceFile, SourceRef
 
 START = datetime(2026, 1, 15, 10, 0, tzinfo=UTC)
@@ -15,8 +16,9 @@ class FakeClock:
         self.state = State(engine)
 
     def now(self) -> datetime:
+        # Not set: follow real time, so limits and expiry work in a running demo. set() freezes it.
         v = self.state.get("clock")
-        return datetime.fromisoformat(v) if v else START
+        return datetime.fromisoformat(v) if v else SystemClock().now()
 
     def set(self, when: datetime) -> None:
         assert when.tzinfo is not None

@@ -54,6 +54,7 @@ def current_session(
     if row is None or row.expires_at <= now:
         raise Redirect("/login")
     row.expires_at = now + timedelta(days=SESSION_DAYS)  # sliding
+    request.state.session_secret = token  # the middleware in main.py renews the cookie as well
     return row
 
 

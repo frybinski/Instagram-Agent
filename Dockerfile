@@ -26,4 +26,5 @@ COPY --from=css /build/static/app.css src/postloop/web/static/app.css
 RUN useradd --create-home app && chown -R app /app
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "postloop.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Caddy is the only client of port 8000, so its X-Forwarded-For is trusted (login limits per address).
+CMD ["uvicorn", "postloop.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "*"]

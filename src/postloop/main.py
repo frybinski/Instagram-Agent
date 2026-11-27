@@ -1,3 +1,5 @@
+import logging
+import re
 import secrets
 from pathlib import Path
 
@@ -9,11 +11,26 @@ from sqlalchemy import Engine, text
 from postloop.config import Settings, get_settings
 from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
-from postloop.web.deps import Redirect
+from postloop.web.deps import SESSION_DAYS, Redirect
 from postloop.web.routes import auth, dev, team
 from postloop.web.templating import render
 
 WEB = Path(__file__).parent / "web"
+
+
+class HideLoginSecret(logging.Filter):
+    """R5: the one-time secret of a login link must not appear in the access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                re.sub(r"token=[\w-]+", "token=***", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideLoginSecret())
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
@@ -24,12 +41,24 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     secure = settings.public_base_url.startswith("https")
 
     @app.middleware("http")
-    async def csrf_cookie(request: Request, call_next):  # type: ignore[no-untyped-def]
+    async def cookies(request: Request, call_next):  # type: ignore[no-untyped-def]
         request.state.csrf = request.cookies.get("csrf") or secrets.token_urlsafe(24)
         resp: Response = await call_next(request)
         if "csrf" not in request.cookies:
             resp.set_cookie(
                 "csrf", request.state.csrf, httponly=True, samesite="lax", secure=secure
+            )
+        # Login and every request of a valid session (re)set the cookie: 30 days, sliding.
+        session = getattr(request.state, "session_secret", None)
+        logout = any(c.startswith("session=") for c in resp.headers.getlist("set-cookie"))
+        if session and not logout:
+            resp.set_cookie(
+                "session",
+                session,
+                max_age=SESSION_DAYS * 86400,
+                httponly=True,
+                samesite="lax",
+                secure=secure,
             )
         return resp
 
