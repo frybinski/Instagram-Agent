@@ -24,6 +24,8 @@ x-app: &app
     GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
     OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  # stand-in storage (FAKE_MODE): one volume, so web, worker and the start-up job see the same files
+  volumes: [fake-files:/app/.fake-storage]
   restart: unless-stopped
 
 services:
@@ -96,5 +98,6 @@ services:
 
 volumes:
   db-data:
+  fake-files:
   storage-data:
   caddy-data:

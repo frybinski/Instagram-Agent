@@ -23,7 +23,8 @@ COPY migrations ./migrations
 COPY alembic.ini ./
 RUN uv sync --frozen --no-dev
 COPY --from=css /build/static/app.css src/postloop/web/static/app.css
-RUN useradd --create-home app && chown -R app /app
+# the directory exists in the image so the shared volume starts out owned by the app user
+RUN useradd --create-home app && mkdir -p /app/.fake-storage && chown -R app /app
 USER app
 EXPOSE 8000
 # Caddy is the only client of port 8000, so its X-Forwarded-For is trusted (login limits per address).

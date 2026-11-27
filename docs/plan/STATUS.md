@@ -30,7 +30,7 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | M1-03 | Upload und Bibliotheksseite | M1-01, M1-02 | fertig | Löschprüfung gegen Posts folgt mit M3-01 |
 | M1-04 | Tagging und Korrektur | M1-03, M0-05 | fertig | |
 | M1-05 | Erster echter Modellzugang (Anthropic direkt) | M1-04 | fertig | Risikopaket; ADR 0003; **echter Test mit Schlüssel offen (Mensch)** |
-| M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | offen | |
+| M1-06 | Abschluss Meilenstein 1 | M1-01 bis M1-05 | fertig | |
 | – | Prüfung M1 | M1-06 | offen | |
 
 ## M2 · Instagram lesen

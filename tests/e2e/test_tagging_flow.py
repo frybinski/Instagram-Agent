@@ -1,0 +1,45 @@
+import threading
+from collections.abc import Callable
+
+from playwright.sync_api import Page
+
+from tests.e2e.conftest import sign_in
+from tests.e2e.mobile import assert_mobile_ok
+from tests.integration.conftest import picture
+
+
+def worker(run_jobs: Callable[[], None]) -> None:
+    """The browser's sync API holds this thread's event loop, so the jobs run in another one."""
+    thread = threading.Thread(target=run_jobs)
+    thread.start()
+    thread.join()
+
+
+def test_tag_appears_and_a_correction_survives_detecting_again(
+    page: Page, base_url: str, run_jobs: Callable[[], None]
+) -> None:
+    page.set_viewport_size({"width": 375, "height": 667})
+    sign_in(page, base_url)
+    page.goto(f"{base_url}/media")
+    page.set_input_files(
+        "input[name=files]", {"name": "kerze.jpg", "mimeType": "image/jpeg", "buffer": picture()}
+    )
+    page.click("#upload button")
+    page.wait_for_selector("#grid >> text=Wird gerade erkannt")  # uploaded, not tagged yet
+    worker(run_jobs)
+    waiting = "document.querySelector('#grid').innerText.includes('Wird gerade erkannt')"
+    page.wait_for_function(f"!{waiting}")  # the tag appears by itself, no reload
+    page.click("#grid a")
+    other = page.eval_on_selector(
+        "select[name=motif]", "s => [...s.options].find(o => !o.selected).value"
+    )
+    page.select_option("select[name=motif]", other)
+    page.click("#tags form button")  # correct it
+    corrected = page.inner_text("#tags p")
+    assert "von dir festgelegt" in corrected
+    page.click("text=Neu erkennen")
+    worker(run_jobs)
+    page.reload()
+    assert page.inner_text("#tags p") == corrected  # R9: the correction stays
+    assert page.input_value("select[name=motif]") == other
+    assert_mobile_ok(page)
