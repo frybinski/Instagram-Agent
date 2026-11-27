@@ -1,11 +1,15 @@
 import hashlib
+import io
 import uuid
 from datetime import datetime, timedelta
 from typing import Literal
+from urllib.parse import urlencode
 
+from PIL import Image
 from sqlalchemy import Engine
 
 from postloop.adapters.fake.state import State
+from postloop.domain.errors import TokenExpiredError, UserFacingError
 from postloop.ports import Clock
 from postloop.ports.types import (
     Account,
@@ -27,10 +31,10 @@ MOTIF_EFFECT = {"produkt": 1.0, "person": 1.5, "flatlay": 0.8, "ort": 1.2, "deta
 HISTORY_SIZE = 40
 PAGE_SIZE = 10
 TOKEN = "fake-token"
+# What the practice login page can hand over as code, besides "fake-code[:<account name>]".
+NO_ACCOUNT, SEVERAL_ACCOUNTS = "fake-none", "fake-several"
 
-
-class TokenExpiredError(Exception):
-    pass
+__all__ = ["FakeInstagram", "TokenExpiredError"]  # the error moved to the domain; old imports stay
 
 
 def history_post(i: int) -> tuple[MediaType, str]:
@@ -50,20 +54,46 @@ class FakeInstagram:
         self.state.put("ig:fault", fault)
 
     def _check_token(self, token: str) -> None:
-        if self.state.get("ig:fault") == "token_expired" or token != TOKEN:
+        known = token == TOKEN or token.startswith(TOKEN + ":")
+        if self.state.get("ig:fault") == "token_expired" or not known:
             raise TokenExpiredError
 
     # --- account ----------------------------------------------------------
+    def login_url(self, state: str, redirect_uri: str) -> str:
+        """The practice login page of the app itself (routes/dev.py) stands in for Meta's."""
+        return "/dev/instagram-login?" + urlencode({"state": state, "redirect_uri": redirect_uri})
+
     def exchange_code(self, code: str, redirect_uri: str) -> TokenBundle:
-        return TokenBundle(TOKEN, self.clock.now() + timedelta(days=60))
+        if code in (NO_ACCOUNT, SEVERAL_ACCOUNTS):
+            token = code  # get_account explains what is wrong with it
+        elif code == "fake-code" or code.startswith("fake-code:"):
+            token = TOKEN + code.removeprefix("fake-code")
+        else:  # a code Meta would not know either
+            raise UserFacingError(
+                "instagram.exchange.what", "instagram.exchange.tried", "instagram.exchange.todo"
+            )
+        return TokenBundle(token, self.clock.now() + timedelta(days=60))
 
     def refresh_token(self, token: str) -> TokenBundle:
         self._check_token(token)
-        return TokenBundle(TOKEN, self.clock.now() + timedelta(days=60))
+        return TokenBundle(token, self.clock.now() + timedelta(days=60))
 
     def get_account(self, token: str) -> Account:
+        if token == NO_ACCOUNT:
+            raise UserFacingError(
+                "instagram.noaccount.what", "instagram.noaccount.tried", "instagram.noaccount.todo"
+            )
+        if token == SEVERAL_ACCOUNTS:
+            raise UserFacingError(
+                "instagram.several.what", "instagram.several.tried", "instagram.several.todo"
+            )
         self._check_token(token)
-        return Account("fake-account", "fake_shop")
+        name = token.removeprefix(TOKEN).removeprefix(":").strip()[:30]
+        picture = io.BytesIO()
+        Image.new("RGB", (200, 200), "#c2410c").save(picture, "JPEG")
+        return Account(
+            f"fake-{name}" if name else "fake-account", name or "fake_shop", picture.getvalue()
+        )
 
     # --- reading ----------------------------------------------------------
     def _all_media(self) -> list[MediaSummary]:

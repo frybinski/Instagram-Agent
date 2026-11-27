@@ -11,3 +11,7 @@ class UserFacingError(Exception):
 
 class TemporaryError(UserFacingError):
     """Worth trying again later without the user doing anything (provider busy or unreachable)."""
+
+
+class TokenExpiredError(Exception):
+    """A stored access to an outside account no longer works: the user has to connect again."""

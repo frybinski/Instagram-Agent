@@ -133,6 +133,8 @@ Aussagen zum Verhältnis der Wege:
 - Verwalten und erneuern über `POST /<CLIENT_BUSINESS_ID>/system_user_access_tokens` (braucht `appsecret_proof` und das Recht `business_management`).
 - Der Token wird ungültig, wenn der Kunde die App aus dem Portfolio entfernt oder das Konto in ein anderes Portfolio verschiebt: „stop retrying and ask your client to connect again“.
 
+**Was postloop davon nutzt (M2-02, `adapters/instagram/`):** die Anmeldeadresse mit `client_id`, `config_id`, `redirect_uri`, `response_type=code`, `state` und `prompt=login`; den Code-Tausch mit `redirect_uri` (nach MANUAL Pflicht); `/me/assigned_instagram_accounts?fields=id,username`; das Profilbild über `/<Konto-ID>?fields=profile_picture_url` (Feld laut USER) und einen Abruf der gelieferten Adresse ohne Token. Die tägliche Prüfung fragt die Kontenliste erneut ab. Fehlt `expires_in` oder ist es 0, gilt der Token als nicht ablaufend (Annahme, siehe Abschnitt 9). Nicht genutzt: die Token-Verwaltung und `debug_token`.
+
 **Noch nicht unterstützt** (MIG): Anmeldung über die Instagram-App (im Browser ist das Instagram-Passwort nötig); Umstellen eines privaten Kontos auf ein professionelles während der Anmeldung.
 
 ## 4. Konto

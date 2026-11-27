@@ -5,10 +5,12 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -26,6 +28,14 @@ class Connection(IdMixin, TimestampMixin, WorkspaceMixin, Base):
         UniqueConstraint("workspace_id", "kind"),
         CheckConstraint("kind IN (" + ", ".join(f"'{k}'" for k in KINDS) + ")", name="kind"),
         CheckConstraint("status IN ('ok', 'invalid', 'expired')", name="status"),
+        # An outside account belongs to one workspace only (M2-02).
+        Index(
+            "uq_connection_kind_external_id",
+            "kind",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id IS NOT NULL"),
+        ),
     )
 
     kind: Mapped[str] = mapped_column(String(16))
@@ -34,6 +44,10 @@ class Connection(IdMixin, TimestampMixin, WorkspaceMixin, Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     status: Mapped[str] = mapped_column(String(16), default="ok")
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # The account on the other side, where there is one (Instagram): its ID, name and picture.
+    external_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    display_name: Mapped[str | None] = mapped_column(String(100), default=None)
+    picture_key: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 class ModelPreset(IdMixin, TimestampMixin, Base):

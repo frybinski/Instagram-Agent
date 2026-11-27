@@ -41,11 +41,12 @@ Jeder Agent ändert nur die Zeile seines Pakets. Neue Pakete (Folgepakete, Funde
 | Paket | Titel | Voraussetzung | Status | Notiz |
 |---|---|---|---|---|
 | M2-01 | Dokumentation gegenlesen | Prüfung M1 | fertig | Notiz `docs/api-notes/instagram-lesen.md`. Widerspruch beim Anmeldeweg entschieden: Unified Login (ADR 0005) |
-| M2-02 | Instagram-Verbindung | M2-01, M1-05 | in Arbeit | Unified Login (ADR 0005); echtes Verbinden braucht Meta-App mit Konfiguration |
+| M2-02 | Instagram-Verbindung | M2-01, M1-05 | fertig | Unified Login (ADR 0005); im Probe-Modus geprüft, **gegen Meta kein einziger Aufruf** (Mensch: Konfiguration in der Meta-App, öffentliche Adresse) |
 | M2-03 | Import der Historie | M2-02, M1-04 | offen | |
 | M2-04 | Score | Prüfung M1 (Modul), M2-03 (Service) | in Arbeit | reiner Teil fertig (`learning/config.py`, `learning/scoring.py`, Tests); Migration `post_score` und Service folgen nach M2-03 |
 | M2-05 | Seite „Machbarkeit“ | M2-03, M2-04 | offen | |
-| M2-06 | Abschluss und Haltepunkt | M2-01 bis M2-05 | offen | |
+| M2-06 | Abschluss und Haltepunkt | M2-01 bis M2-05, M2-07 | offen | |
+| M2-07 | Betrieb ohne Attrappen für den Haltepunkt | M2-03 | offen | Fund aus M2-02: mit `FAKE_MODE=0` startet die App noch nicht (kein E-Mail-Versand, Speicher und echter Instagram-Client nicht verdrahtet); ohne das lässt sich kein echtes Konto verbinden |
 | – | Prüfung M2 | M2-06 | offen | |
 | – | **Haltepunkt: Entscheidung des Auftraggebers** | Prüfung M2 | offen | |
 

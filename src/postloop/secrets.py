@@ -39,17 +39,23 @@ class SecretBox:
 
 # Things that must never reach a log line: provider keys by their shape, and whatever follows a
 # name that says it is a secret (as text, header, query string or dict/JSON entry).
-_KEYS = re.compile(r"sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}")
+_KEYS = re.compile(
+    r"sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|EAA[A-Za-z0-9]{16,}"
+)  # last: Meta
 _NAMED = re.compile(
     r"""(?i)((?:x-api-key|api[_-]?key|authorization|secret|password|master_key|token)"""
     r"""["']?\s*[:=]\s*["']?(?:bearer\s+)?)([^\s"',}&]+)"""
 )
 
 
+# The one-time code Meta hands back in the address of the return page.
+_CODE = re.compile(r"([?&]code=)[^&\s\"']+")
+
+
 def redact(text: str) -> str:
     """shortcut: knows shapes and names, not values. Tracebacks and `extra` fields of a log
     record do not pass through it; add the shape of each new provider's keys above."""
-    return _NAMED.sub(r"\1***", _KEYS.sub("***", text))
+    return _CODE.sub(r"\1***", _NAMED.sub(r"\1***", _KEYS.sub("***", text)))
 
 
 def install_log_redaction() -> None:

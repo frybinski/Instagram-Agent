@@ -48,6 +48,9 @@ def test_secrets_are_masked_in_every_log_line(caplog: pytest.LogCaptureFixture) 
         "MASTER_KEY=GEHEIM123",
         "GET /login/verify?token=GEHEIM123 HTTP/1.1",
         "key sk-proj-GEHEIM123456789 and AIzaGEHEIM1234567890123456",
+        "token of a shop at Meta: EAAGEHEIM0123456789abcdef",
+        "GET /settings/instagram/callback?code=GEHEIM123&state=abc HTTP/1.1",
+        "GET https://graph.facebook.com/v27.0/oauth/access_token?client_id=1&code=GEHEIM123",
     ],
 )
 def test_secrets_are_masked_in_the_shapes_they_usually_take(line: str) -> None:
@@ -61,3 +64,8 @@ def test_server_start_lines_keep_their_arguments() -> None:
     assert record.args == (4711,) and record.getMessage() == "Started process [4711]"
     line = make("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s"', ("1.2.3.4", KEY), None)
     assert line.getMessage() == '1.2.3.4 - "***"'
+
+
+def test_ordinary_codes_stay_readable() -> None:
+    # only the one-time code in an address is hidden, not every number called "code"
+    assert redact("status_code=200, error code=190") == "status_code=200, error code=190"

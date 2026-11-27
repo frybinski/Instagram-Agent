@@ -134,6 +134,18 @@ def test_instagram_timeouts(instagram: InstagramClient, fault: str) -> None:
     assert len(published) == (1 if fault == "timeout_after_publish" else 0)
 
 
+def test_instagram_login_and_account(instagram: InstagramClient) -> None:
+    assert isinstance(instagram, FakeInstagram)
+    assert "state-1" in instagram.login_url("state-1", "http://app/back")
+    bundle = instagram.exchange_code("fake-code", "http://app/back")
+    account = instagram.get_account(bundle.access_token)
+    assert account.id and account.username and account.picture
+    assert instagram.refresh_token(bundle.access_token).access_token == bundle.access_token
+    instagram.inject("token_expired")
+    with pytest.raises(TokenExpiredError):
+        instagram.refresh_token(bundle.access_token)
+
+
 def test_instagram_container_error_and_expired_token(instagram: InstagramClient) -> None:
     assert isinstance(instagram, FakeInstagram)
     cid = instagram.create_container(TOKEN, ContainerRequest(["u"], "x"))

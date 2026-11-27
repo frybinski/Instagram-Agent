@@ -17,7 +17,8 @@ from postloop.config import get_settings
 from postloop.db.session import get_engine
 from postloop.domain.errors import TemporaryError, UserFacingError
 from postloop.jobs.app import queue
-from postloop.services import media
+from postloop.secrets import SecretBox
+from postloop.services import instagram, media
 from postloop.wiring import build_ports
 
 log = logging.getLogger(__name__)
@@ -100,3 +101,30 @@ def tag_pending_assets(timestamp: int) -> None:
             _tag(workspace_id, asset_id)
         except Exception:  # one picture must not stop the rest; the next run tries it again
             log.exception("tagging failed for picture %s", asset_id)
+
+
+# Hourly on purpose: each connection is due once a day, and a run that was missed (worker down)
+# is caught up by the next one instead of being skipped until tomorrow.
+@queue.periodic(cron="17 * * * *", periodic_id="refresh_instagram_tokens")
+@queue.task(name="refresh_instagram_tokens")
+def refresh_instagram_tokens(timestamp: int) -> None:
+    """Checks the Instagram connections that are due; a broken one is marked and mailed."""
+    settings = get_settings()
+    ports = build_ports(settings, get_engine())
+    now = ports.clock.now()
+    with Session(get_engine()) as db:
+        due = instagram.due_for_check(db, now)
+    for workspace_id in due:
+        try:
+            with Session(get_engine()) as db, db.begin():
+                instagram.check(
+                    db,
+                    ports.instagram,
+                    SecretBox(settings),
+                    ports.mailer,
+                    now,
+                    workspace_id,
+                    settings.public_base_url,
+                )
+        except Exception:  # one workspace must not stop the others; the next run tries again
+            log.exception("checking the Instagram connection failed for workspace %s", workspace_id)

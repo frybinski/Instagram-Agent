@@ -34,13 +34,14 @@ class Mail:
 @dataclass(frozen=True)
 class TokenBundle:
     access_token: str
-    expires_at: datetime
+    expires_at: datetime | None  # None: does not expire (ADR 0005)
 
 
 @dataclass(frozen=True)
 class Account:
     id: str
     username: str
+    picture: bytes | None = None  # profile picture as delivered, if there is one
 
 
 @dataclass(frozen=True)

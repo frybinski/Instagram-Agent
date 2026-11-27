@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     mail_from: str = "postloop@example.com"
     meta_app_id: str = ""
     meta_app_secret: str = ""
+    meta_config_id: str = ""
     google_client_id: str = ""
     google_api_key: str = ""
     operator_emails: str = ""
