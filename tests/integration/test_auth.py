@@ -2,7 +2,8 @@ import re
 from collections.abc import Callable
 from datetime import timedelta
 
-from sqlalchemy import Engine, text
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, event, text
 
 from postloop.adapters.fake.basics import FakeClock, FakeMailer
 from tests.integration.conftest import Browser
@@ -115,3 +116,21 @@ def test_workspaces_are_isolated(browser: Factory) -> None:
         assert (
             "Laden Beta" not in body and "beta-helfer" not in body and "b@example.com" not in body
         ), path
+
+
+def test_failed_save_shows_error_instead_of_success(
+    app_factory: Callable[[], TestClient], engine: Engine
+) -> None:
+    client = TestClient(app_factory().app, follow_redirects=False, raise_server_exceptions=False)
+    b = Browser(client, engine)
+    b.login("x@example.com")
+
+    def boom(conn: object) -> None:
+        raise RuntimeError("database gone")
+
+    event.listen(engine, "commit", boom)
+    try:
+        r = b.post("/welcome", name="Laden")
+    finally:
+        event.remove(engine, "commit", boom)
+    assert r.status_code == 500 and "Etwas ist schiefgegangen" in r.text

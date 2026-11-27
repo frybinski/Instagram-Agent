@@ -29,6 +29,8 @@ def new_secret() -> str:
 
 
 def get_db(request: Request) -> Iterator[Session]:
+    """One transaction per request. Always use it as Depends(get_db, scope="function"): only then
+    the commit happens before the response is sent, and a failed commit reaches the user."""
     with Session(request.app.state.engine) as s, s.begin():
         yield s
 
@@ -42,7 +44,9 @@ def get_ports(request: Request) -> Ports:
 
 
 def current_session(
-    request: Request, db: Session = Depends(get_db), ports: Ports = Depends(get_ports)
+    request: Request,
+    db: Session = Depends(get_db, scope="function"),
+    ports: Ports = Depends(get_ports),
 ) -> UserSession:
     token = request.cookies.get("session")
     now = ports.clock.now()
@@ -54,7 +58,7 @@ def current_session(
 
 
 def current_user(
-    sess: UserSession = Depends(current_session), db: Session = Depends(get_db)
+    sess: UserSession = Depends(current_session), db: Session = Depends(get_db, scope="function")
 ) -> User:
     return db.get_one(User, sess.user_id)
 
@@ -70,7 +74,7 @@ class Auth:
 def current_workspace(
     sess: UserSession = Depends(current_session),
     user: User = Depends(current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Auth:
     rows = db.execute(
         select(Workspace, Membership.role)

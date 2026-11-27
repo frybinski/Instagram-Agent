@@ -1,7 +1,11 @@
 import re
+import time
 
+import httpx
 from playwright.sync_api import Page
+from sqlalchemy import Engine, event
 
+from postloop.adapters.fake.basics import FakeMailer
 from tests.e2e.mobile import MOBILE_PAGES, assert_mobile_ok
 
 
@@ -21,3 +25,20 @@ def test_login_create_workspace_and_see_overview(page: Page, base_url: str) -> N
     assert "Blumenladen" in page.inner_text("h1")
     for path in MOBILE_PAGES:
         assert_mobile_ok(page, base_url + path)
+
+
+def test_login_is_saved_before_the_answer_arrives(base_url: str, engine: Engine) -> None:  # noqa: F811
+    def slow(conn: object) -> None:
+        time.sleep(0.3)
+
+    with httpx.Client(base_url=base_url) as c:
+        c.get("/login")
+        form = {"csrf_token": c.cookies["csrf"]}
+        c.post("/login", data={**form, "email": "x@example.com"})
+        token = FakeMailer(engine).sent[-1].text.split("token=")[1].split()[0]
+        event.listen(engine, "commit", slow)
+        try:
+            c.post("/login/verify", data={**form, "token": token})
+            assert c.get("/").headers["location"] == "/welcome"  # not back to /login
+        finally:
+            event.remove(engine, "commit", slow)

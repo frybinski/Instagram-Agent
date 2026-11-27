@@ -19,7 +19,7 @@ owner = require_role("owner")
 
 @router.get("/team", response_class=HTMLResponse)
 def team(
-    request: Request, auth: Auth = Depends(owner), db: Session = Depends(get_db)
+    request: Request, auth: Auth = Depends(owner), db: Session = Depends(get_db, scope="function")
 ) -> HTMLResponse:
     members = db.execute(
         select(Membership.id, User.email, Membership.role)
@@ -35,7 +35,7 @@ def invite(
     request: Request,
     email: str = Form(),
     auth: Auth = Depends(owner),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     ports: Ports = Depends(get_ports),
 ) -> RedirectResponse:
     email = email.strip().lower()
@@ -60,7 +60,9 @@ def invite(
 
 @router.post("/team/{membership_id}/remove")
 def remove(
-    membership_id: uuid.UUID, auth: Auth = Depends(owner), db: Session = Depends(get_db)
+    membership_id: uuid.UUID,
+    auth: Auth = Depends(owner),
+    db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     m = db.scalar(
         select(Membership).where(

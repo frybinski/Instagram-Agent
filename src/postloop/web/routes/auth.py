@@ -61,7 +61,7 @@ def login_form(request: Request) -> HTMLResponse:
 def login_submit(
     request: Request,
     email: str = Form(),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     ports: Ports = Depends(get_ports),
 ) -> HTMLResponse:
     email, ip, now = (
@@ -96,7 +96,7 @@ def verify_form(request: Request, token: str = "") -> HTMLResponse:
 @router.post("/login/verify")
 def verify_submit(
     token: str = Form(),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     ports: Ports = Depends(get_ports),
 ) -> RedirectResponse:
     now = ports.clock.now()
@@ -136,7 +136,7 @@ def welcome_submit(
     name: str = Form(),
     user: User = Depends(current_user),
     sess: UserSession = Depends(current_session),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     ws = Workspace(name=name.strip()[:200] or user.email)
     db.add(ws)
@@ -149,7 +149,7 @@ def welcome_submit(
 
 @router.post("/logout")
 def logout(
-    sess: UserSession = Depends(current_session), db: Session = Depends(get_db)
+    sess: UserSession = Depends(current_session), db: Session = Depends(get_db, scope="function")
 ) -> RedirectResponse:
     db.delete(sess)
     resp = RedirectResponse("/login", status_code=303)
