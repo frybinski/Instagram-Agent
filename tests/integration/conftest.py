@@ -9,9 +9,7 @@ from sqlalchemy.orm import Session
 
 from postloop.models import Membership, User, Workspace
 
-TEST_DB = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+psycopg://postloop:postloop@localhost/postloop_test"
-)
+TEST_DB = os.environ["DATABASE_URL"]  # set in tests/conftest.py
 
 
 def alembic_config(conn: Connection | None = None) -> Config:
@@ -24,7 +22,6 @@ def alembic_config(conn: Connection | None = None) -> Config:
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     """Test database, migrated once per run."""
-    os.environ["DATABASE_URL"] = TEST_DB
     eng = create_engine(TEST_DB)
     with eng.begin() as c:
         c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))

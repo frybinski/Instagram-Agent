@@ -1,9 +1,10 @@
 # --- CSS: Tailwind standalone CLI, no Node project ---
 FROM debian:bookworm-slim AS css
 ARG TAILWIND_VERSION=4.1.11
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && curl -fsSL -o /usr/local/bin/tailwindcss \
-       https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-x64 \
+       https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
     && chmod +x /usr/local/bin/tailwindcss
 WORKDIR /build
 COPY src/postloop/web/static/src.css static/src.css

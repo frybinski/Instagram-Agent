@@ -1,11 +1,20 @@
 import asyncio
+import os
 import socket
 from collections.abc import Callable, Iterator
 
 import pytest
-from procrastinate.testing import InMemoryConnector
 
-from postloop.jobs.app import queue
+# Before any postloop import, because settings are cached on import: tests always run against the
+# stand-ins and the test database, whatever the developer's environment or .env says (R3).
+os.environ["DATABASE_URL"] = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+psycopg://postloop:postloop@localhost/postloop_test"
+)
+os.environ["FAKE_MODE"] = os.environ["DRY_RUN"] = "1"
+
+from procrastinate.testing import InMemoryConnector  # noqa: E402
+
+from postloop.jobs.app import queue  # noqa: E402
 
 _real_connect = socket.socket.connect
 
@@ -29,6 +38,9 @@ def no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) 
         _real_connect(self, address)  # type: ignore[arg-type]
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
+    # A proxy listening on loopback (cloud sessions have one) would carry requests past the guard.
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
     yield
 
 
