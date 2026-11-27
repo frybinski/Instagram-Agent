@@ -23,6 +23,14 @@ def test_loopback_proxy_does_not_carry_requests_out(monkeypatch: pytest.MonkeyPa
             httpx.get(url, timeout=1)
 
 
+def test_proxy_handed_to_a_client_is_blocked_as_well(monkeypatch: pytest.MonkeyPatch) -> None:
+    # e.g. a client built at import time, before the guard cleared the proxy variables
+    monkeypatch.setattr("tests.conftest.PROXY_PORTS", {9})
+    with httpx.Client(proxy="http://127.0.0.1:9") as client:
+        with pytest.raises(RuntimeError, match="network blocked"):
+            client.get("http://93.184.216.34/")
+
+
 def test_tests_ignore_the_developers_environment(tmp_path: Path) -> None:
     env = tmp_path / ".env"
     env.write_text("FAKE_MODE=0\nDRY_RUN=0\nDATABASE_URL=postgresql+psycopg://x:x@localhost/real\n")

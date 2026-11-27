@@ -83,8 +83,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, exc: HTTPException) -> HTMLResponse:
-        kind = "notfound" if exc.status_code in (404, 405) else "unexpected"
-        err = UserFacingError(f"error.what.{kind}", f"error.tried.{kind}", f"error.todo.{kind}")
+        err = UserFacingError(
+            "error.what.unexpected", "error.tried.unexpected", "error.todo.unexpected"
+        )
+        if exc.status_code in (404, 405):
+            err = UserFacingError(
+                "error.what.notfound", "error.tried.notfound", "error.todo.notfound"
+            )
         return render(request, "error.html", exc.status_code, err=err)
 
     @app.exception_handler(RequestValidationError)

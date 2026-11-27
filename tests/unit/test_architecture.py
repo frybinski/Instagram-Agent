@@ -1,4 +1,5 @@
 import ast
+import re
 from pathlib import Path
 
 SRC = Path(__file__).parents[2] / "src/postloop"
@@ -38,3 +39,11 @@ def test_pure_modules_have_no_forbidden_imports() -> None:
                 assert not any(imp == b or imp.startswith(b + ".") for b in FORBIDDEN), (
                     f"{f}: {imp}"
                 )
+
+
+def test_database_session_is_committed_before_the_response() -> None:
+    # Depends(get_db) without the scope commits after the response and opens a second
+    # transaction next to the one of current_session (review finding F1).
+    for f in SRC.rglob("*.py"):
+        for use in re.findall(r"Depends\(\s*get_db[^)]*\)", f.read_text()):
+            assert 'scope="function"' in use, f"{f}: {use}"

@@ -239,3 +239,24 @@ Die Beschreibungen gelten als Paketbeschreibung; `docs/plan/M0.md` bleibt unver�
 - Der Bau auf ARM: nur aus dem Dockerfile gelesen, nicht ausgeführt.
 - `make setup` über den Docker-Zweig von `scripts/setup_db.sh`.
 - Der Wechsel zwischen mehreren Arbeitsbereichen im Browser (nur über die vorhandenen Tests).
+
+## Nachprüfung M0-08 bis M0-11 (2026-11-27)
+
+Durchgeführt von einer unabhängigen Sitzung in einer eigenen Arbeitskopie (Stand `643f410`), die die Korrekturen nicht geschrieben hat.
+
+**Ergebnis: kein schwerer Fund. Die Prüfung M0 ist damit bestanden.** `make check` grün (52 Tests), jeder Abnahmepunkt der vier Pakete bestätigt; für jeden wurde die Korrektur vorübergehend entfernt und gesehen, dass der zugehörige Test dann scheitert. Keine Tests abgeschwächt, übersprungen oder gelöscht.
+
+| Nr. | Fund der Nachprüfung | Schwere | Stand |
+|---|---|---|---|
+| N-M1 | Netzsperre: Ein HTTP-Client, der vor dem Test erzeugt wurde oder den Proxy ausdrücklich bekommt, kam weiter über den lokalen Proxy hinaus | mittel | behoben in M0-12 |
+| N-M2 | `Depends(get_db)` ohne `scope="function"` speichert wieder nach der Antwort und öffnet eine zweite Transaktion; kein Test merkte es | mittel | behoben in M0-12 |
+| N1 | `test_login_limit_resets_with_time` besteht auch mit stehender Uhr; die laufende Uhr bewacht allein `test_fake_clock_follows_real_time_until_set` | niedrig | offen |
+| N2 | Die Grenze je Client (20 je Stunde) hatte keinen Test | niedrig | behoben in M0-12 |
+| N3 | Textschlüssel der 404-Seite entstanden per f-String, der Katalogtest sah sie nicht | niedrig | behoben in M0-12 |
+| N4 | Das Sitzungs-Cookie wird auch erneuert, wenn die Anfrage zurückgerollt wird (z. B. 403-Seite); die Sitzung in der Datenbank bleibt dann unverändert | niedrig | offen |
+| N5 | Ist die Begrenzung bei einer Einladung erreicht, entsteht die Mitgliedschaft ohne Mail und ohne Hinweis für den Inhaber | niedrig | offen |
+| N6 | 405 ohne `Allow`-Kopf; eine Adresse mit ungültiger Kennung zeigt „Da fehlt noch eine Angabe.“ | niedrig | offen |
+| N7 | Mit `--forwarded-allow-ips "*"` nimmt uvicorn den linken Eintrag von `X-Forwarded-For`. Sicher nur, solange Caddy den Kopf überschreibt und Port 8000 nicht veröffentlicht ist; das Verhalten von Caddy ist ungeprüft | niedrig | **vom Menschen zu prüfen** (mit `docker compose up`) |
+| N8 | Die Übergabe zu M0-09 kam erst mit dem Commit von M0-10; die ARM-Änderung am `Dockerfile` gehört nicht zum Umfang von M0-09 und ist unausgeführt | niedrig | zur Kenntnis |
+
+Nicht geprüft: alles mit Docker; `make dev` (die Nachprüfung lief neben laufender Arbeit auf einer eigenen Testdatenbank).

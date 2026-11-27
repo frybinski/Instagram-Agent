@@ -85,6 +85,13 @@ def test_login_attempts_are_limited(browser: Factory, engine: Engine) -> None:
     assert len(FakeMailer(engine).sent) == 5
 
 
+def test_login_attempts_are_limited_per_client(browser: Factory, engine: Engine) -> None:
+    b = browser()
+    for i in range(23):
+        b.post("/login", email=f"adresse-{i}@example.com")
+    assert len(FakeMailer(engine).sent) == 20
+
+
 def test_invite_roles_and_removal(browser: Factory) -> None:
     o = owner(browser)
     o.post("/team/invite", email="frei@example.com")
