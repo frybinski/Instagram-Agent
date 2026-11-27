@@ -1,0 +1,17 @@
+name: check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: postloop, POSTGRES_PASSWORD: postloop, POSTGRES_DB: postloop}
+        ports: ["5432:5432"]
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postloop:postloop@localhost:5432/postloop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: make check

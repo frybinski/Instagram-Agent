@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-xl font-bold">{{ t(err.what) }}</h1>
+<h2 class="mt-4 font-semibold">{{ t("error.label.tried") }}</h2>
+<p>{{ t(err.tried) }}</p>
+<h2 class="mt-4 font-semibold">{{ t("error.label.todo") }}</h2>
+<p>{{ t(err.todo) }}</p>
+{% if err.details %}
+<details class="mt-4"><summary>{{ t("error.details.toggle") }}</summary><pre class="overflow-x-auto">{{ err.details }}</pre></details>
+{% endif %}
+{% endblock %}
