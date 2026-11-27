@@ -128,6 +128,7 @@ proposed -> drafted -> judged -> awaiting_approval -> approved -> scheduled -> p
 
 awaiting_approval -> rejected
 awaiting_approval -> expired      (Termin verstrichen ohne Freigabe)
+approved          -> expired      (Termin verstrichen, bevor der Post eingeplant werden konnte)
 publishing        -> failed       (höchstens drei Versuche, danach Meldung an den Nutzer)
 failed            -> scheduled    (nur nach Prüfung, dass der Post nicht doch erschienen ist)
 ```

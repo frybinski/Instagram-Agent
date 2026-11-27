@@ -189,7 +189,7 @@ Bezeichner wie in der Spezifikation: `proposed`, `drafted`, `judged`, `awaiting_
 | `published` | `measured` | System | Messung am Tag 7 abgeschlossen (Werte dürfen leer sein) |
 | `approved`, `scheduled` | `awaiting_approval` | Mensch | **Annahme A2:** Freigabe zurückziehen oder Inhalt ändern; Freigabefelder werden geleert |
 | `proposed`, `drafted`, `judged` | `rejected` | Mensch | **Annahme A2:** Vorschlag verwerfen, bevor er zur Freigabe kommt |
-| `proposed`, `drafted`, `judged` | `expired` | System | **Annahme A2:** Termin verstrichen |
+| `proposed`, `drafted`, `judged`, `approved` | `expired` | System | **Annahme A2:** Termin verstrichen. Bei `approved` greift das, wenn der Wechsel nach `scheduled` am Termin scheitert (Freigabe nach dem Termin); Freigabefelder werden geleert |
 
 Die Überarbeitungsrunde ist kein eigener Zustand: Im Zustand `judged` entsteht eine zweite `caption_version`
 (Autor `revision`) mit zweitem `rule_check` und `judge_review`, dann folgt `awaiting_approval`.
@@ -225,8 +225,13 @@ Instagram kennt keinen Idempotenzschlüssel. Die App schützt sich selbst:
    `publish_called`, `published`) wird sofort gespeichert.
 3. **Abgleich vor jedem neuen Versuch:** Ist `ig_media_id` gesetzt, ist der Post fertig. War `publish_called`
    erreicht und das Ergebnis unbekannt, fragt die App den Container-Status ab und sucht in den jüngsten Medien
-   des Kontos (seit Beginn des ersten Versuchs) nach einem Post mit identischem Text. Findet sie ihn, übernimmt
-   sie dessen ID und wechselt nach `published`. Nur wenn nichts gefunden wird, startet ein neuer Versuch.
+   des Kontos (seit Beginn des ersten Versuchs) nach einem Post mit gleichem Text. Verglichen wird nach
+   Normalisierung (Leerraum, Zeilenenden, Unicode NFC); Instagram darf Text leicht verändern, deshalb zählt auch
+   ein Treffer mit gleichem Anfang (erste 80 Zeichen) und Zeitpunkt nach Versuchsbeginn. Findet sie ihn, übernimmt
+   sie dessen ID und wechselt nach `published`. **Nur wenn `publish_called` nie erreicht wurde, startet ohne
+   Treffer ein neuer Versuch.** War `publish_called` erreicht und es gibt keinen Treffer, wartet die App bis
+   10 Minuten nach `publish_called` (die Medienliste kann hinterherhinken) und prüft erneut; danach geht der Post
+   nach `failed` mit der Bitte, im Instagram-Konto nachzusehen. Nie blind wiederholen.
 4. **Grenzen:** höchstens drei Versuche, dann `failed` und E-Mail. Ein hängender Post (`publishing` länger als
    10 Minuten ohne Fortschritt) wird nie blind wiederholt, sondern über den Abgleich aus Schritt 3 behandelt.
 5. **Verpasster Termin:** Ist ein Post mehr als 6 Stunden überfällig (z. B. Worker stand still), wird er nicht
@@ -248,7 +253,7 @@ Periodische Läufe finden fällige Arbeit selbst und holen Verpasstes nach.
 | `import_instagram` | bei Verbindung, dann täglich | Historie und neue Posts holen | M2-03 |
 | `run_caption_pipeline` | bei neuem Vorschlag, Nachlauf alle 5 min | Schreiber, Regelprüfung, Judge | M3-04 |
 | `notify_pending_approvals` | alle 15 min | gesammelte E-Mail über neue Entwürfe | M3-06 |
-| `expire_posts` | alle 15 min | verstrichene Termine nach `expired` | M4-05 |
+| `expire_posts` | alle 15 min | verstrichene Termine (auch `approved`) nach `expired` | M4-05 |
 | `publish_due_posts` | jede Minute | fällige Posts veröffentlichen | M4-04 |
 | `collect_metrics` | stündlich | Kennzahlen nach 1, 3, 7 Tagen | M5-03 |
 | `refit_learning` | nach neuer Messung, täglich | Scores und Lernstand neu berechnen | M5-03 |

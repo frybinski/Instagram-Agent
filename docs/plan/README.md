@@ -134,7 +134,7 @@ dann die betroffenen Stellen in `ARCHITEKTUR.md`, `LERNLOGIK.md` und den Paketen
 | Nr. | Annahme | Betrifft |
 |---|---|---|
 | A1 | **Karussells entstehen aus Serien:** Der Nutzer markiert beim Hochladen, welche Bilder zusammengehören. Die Planung schlägt Karussells nur aus solchen Serien vor. | M1-01, M1-03, M5-02 |
-| A2 | **Zusätzliche Zustandswechsel:** Freigabe zurückziehen (`approved`/`scheduled` → `awaiting_approval`), Vorschläge früh verwerfen und verfallen lassen. Ohne sie ließe sich ein geplanter Post nicht mehr stoppen. | `ARCHITEKTUR.md` 6, M3-01, M3-05 |
+| A2 | **Zusätzliche Zustandswechsel:** Freigabe zurückziehen (`approved`/`scheduled` → `awaiting_approval`), Vorschläge früh verwerfen und verfallen lassen; `approved` verfällt, wenn der Termin vor dem Einplanen verstreicht. Ohne sie ließe sich ein geplanter Post nicht mehr stoppen. | `ARCHITEKTUR.md` 6, M3-01, M3-05 |
 | A3 | **Harte Regelverstöße sperren die Freigabe.** Nur der Inhaber kann die Sperre für einen einzelnen Post bewusst aufheben; das wird protokolliert. | M3-05 |
 | A4 | **Kosten in US-Dollar**, Standard-Monatsgrenze 10 USD. Die Anbieter rechnen in Dollar ab. | M1-05, M7-02 |
 | A5 | **Fünftes Wort „deutlich schlechter“** in der Auswertung, als Gegenstück zu „deutlich besser“. | `LERNLOGIK.md` 4, M5-05 |
