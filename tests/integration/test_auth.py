@@ -9,7 +9,7 @@ from sqlalchemy import Engine, event, text
 from postloop.adapters.fake.basics import FakeClock, FakeMailer
 from postloop.config import Settings
 from postloop.main import create_app
-from tests.integration.conftest import Browser, _wipe
+from tests.integration.conftest import Browser, _wipe, picture
 from tests.integration.isolation import WORKSPACE_ROUTES
 
 Factory = Callable[[], Browser]
@@ -114,11 +114,12 @@ def test_workspaces_are_isolated(browser: Factory) -> None:
     a = owner(browser, "a@example.com", "Laden Alpha")
     b = owner(browser, "b@example.com", "Laden Beta")
     b.post("/team/invite", email="beta-helfer@example.com")
+    assert "beta-foto" in b.upload(("beta-foto.jpg", picture())).text
     for path in WORKSPACE_ROUTES:
         body = a.c.get(path).text
-        assert (
-            "Laden Beta" not in body and "beta-helfer" not in body and "b@example.com" not in body
-        ), path
+        assert a.c.get(path).status_code == 200
+        for foreign in ("Laden Beta", "beta-helfer", "b@example.com", "beta-foto"):
+            assert foreign not in body, (path, foreign)
 
 
 def test_failed_save_shows_error_instead_of_success(
@@ -181,14 +182,13 @@ def test_every_writing_route_requires_csrf(app_factory: Callable[[], TestClient]
     client.get("/login")  # has the cookie, but sends no token
     paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
     writing = [
-        (method, path.replace("{membership_id}", str(uuid.uuid4())))
+        (method, re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path))  # any id does: CSRF comes first
         for path, operations in paths.items()
         for method in operations
         if method not in ("get", "head", "options")
     ]
     assert len(writing) >= 6
     for method, path in writing:
-        assert "{" not in path, f"fill in the path parameter of {path} above"
         assert client.request(method, path).status_code == 403, (method, path)
 
 

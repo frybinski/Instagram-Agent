@@ -1,0 +1,8 @@
+{% for r in results %}
+<li class="rounded border bg-white p-2"{% if r.asset and not r.duplicate %} data-asset-id="{{ r.asset.id }}"{% endif %}>
+  <b class="break-all">{{ r.filename }}</b>
+  {% if r.error %}<span class="text-red-700" role="alert">{{ t(r.error.what) }} {{ t(r.error.tried) }} {{ t(r.error.todo) }}</span>
+  {% elif r.duplicate %}{{ t("media.result.duplicate") }} <a class="underline" href="/media/{{ r.asset.id }}">{{ t("media.result.show") }}</a>
+  {% else %}{{ t("media.result.added") }}{% endif %}
+</li>
+{% endfor %}

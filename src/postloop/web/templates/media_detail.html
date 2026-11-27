@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ asset.original_filename }}{% endblock %}
+{% block content %}
+<p><a class="inline-block min-h-11 underline" href="/media">{{ t("media.back") }}</a></p>
+<img src="{{ url(asset.jpeg_key) }}" alt="{{ asset.original_filename }}" class="w-full rounded">
+<h1 class="mt-2 break-all text-xl font-bold">{{ asset.original_filename }}</h1>
+<p>{{ t("media.detail.size", width=asset.width, height=asset.height) }}</p>
+{% if series %}
+<h2 class="mt-6 font-semibold">{{ t("media.series.title") }}</h2>
+<ul class="mt-2 grid grid-cols-4 gap-2">
+  {% for a in series %}<li><a href="/media/{{ a.id }}"><img src="{{ url(a.thumb_key) }}" alt="{{ a.original_filename }}" class="aspect-square w-full rounded object-cover"></a></li>{% endfor %}
+</ul>
+<form method="post" action="/media/series/{{ asset.series_id }}/dissolve" class="mt-2">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="w-full rounded border bg-white p-3 min-h-11">{{ t("media.series.dissolve") }}</button>
+</form>
+{% endif %}
+<details class="mt-6">
+  <summary class="min-h-11 cursor-pointer py-3">{{ t("media.delete") }}</summary>
+  <form method="post" action="/media/{{ asset.id }}/delete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="w-full rounded bg-red-700 p-3 text-white min-h-11">{{ t("media.delete.confirm") }}</button>
+  </form>
+</details>
+{% endblock %}

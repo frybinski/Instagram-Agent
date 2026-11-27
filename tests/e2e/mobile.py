@@ -3,7 +3,7 @@ each is visited as a logged-in owner of an empty workspace."""
 
 from playwright.sync_api import Page
 
-MOBILE_PAGES: list[str] = ["/", "/team", "/gibt-es-nicht"]
+MOBILE_PAGES: list[str] = ["/", "/team", "/gibt-es-nicht", "/media"]
 
 
 def assert_mobile_ok(page: Page, url: str | None = None) -> None:

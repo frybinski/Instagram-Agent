@@ -15,7 +15,7 @@ from postloop.db.session import get_engine
 from postloop.domain.errors import UserFacingError
 from postloop.web.csrf import verify_csrf
 from postloop.web.deps import SESSION_DAYS, Redirect
-from postloop.web.routes import auth, dev, team
+from postloop.web.routes import auth, dev, media, team
 from postloop.web.templating import render
 
 WEB = Path(__file__).parent / "web"
@@ -67,6 +67,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     app.include_router(auth.router)
     app.include_router(team.router)
+    app.include_router(media.router)
 
     @app.exception_handler(Redirect)
     def redirect(request: Request, exc: Redirect) -> RedirectResponse:

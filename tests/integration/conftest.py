@@ -59,16 +59,21 @@ def make_user(db: Session, email: str, ws: Workspace | None = None, role: str = 
 
 
 # --- web helpers -----------------------------------------------------------------------------
+import io  # noqa: E402
 import re  # noqa: E402
 from collections.abc import Callable  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 import httpx  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
 
-from postloop.adapters.fake.basics import FakeClock, FakeMailer  # noqa: E402
+from postloop.adapters.fake.basics import FakeClock, FakeMailer, FakeStorage  # noqa: E402
 from postloop.adapters.fake.state import State  # noqa: E402
 from postloop.config import Settings  # noqa: E402
 from postloop.main import create_app  # noqa: E402
+from postloop.wiring import build_ports  # noqa: E402
 
 
 def _wipe(engine: Engine) -> None:
@@ -79,11 +84,29 @@ def _wipe(engine: Engine) -> None:
         )
 
 
+def picture(colour: object = "red", size: tuple[int, int] = (400, 400), fmt: str = "JPEG") -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, fmt)  # type: ignore[arg-type]
+    return out.getvalue()
+
+
+def test_app(engine: Engine, storage_dir: Path, base_url: str = "http://testserver") -> FastAPI:
+    """The app with stand-ins; stored files go to a temp dir, not the developer's .fake-storage."""
+    settings = Settings(fake_mode=True, public_base_url=base_url)
+    app = create_app(settings, engine)
+    app.state.ports = build_ports(settings, engine)
+    app.state.ports.storage = FakeStorage(storage_dir)
+    return app
+
+
+test_app.__test__ = False  # type: ignore[attr-defined]  # a helper, not a test
+
+
 @pytest.fixture
-def app_factory(engine: Engine) -> Iterator[Callable[[], TestClient]]:
+def app_factory(engine: Engine, tmp_path: Path) -> Iterator[Callable[[], TestClient]]:
     """Returns a function making independent browsers (clients with their own cookies)."""
     _wipe(engine)
-    app = create_app(Settings(fake_mode=True, public_base_url="http://testserver"), engine)
+    app = test_app(engine, tmp_path)
 
     def make() -> TestClient:
         return TestClient(app, follow_redirects=False)
@@ -99,6 +122,14 @@ class Browser:
 
     def post(self, path: str, **data: str) -> httpx.Response:
         r: httpx.Response = self.c.post(path, data={"csrf_token": self.c.cookies["csrf"], **data})
+        return r
+
+    def upload(self, *files: tuple[str, bytes], **data: str) -> httpx.Response:
+        r: httpx.Response = self.c.post(
+            "/media",
+            data={"csrf_token": self.c.cookies["csrf"], **data},
+            files=[("files", (name, content, "image/jpeg")) for name, content in files],
+        )
         return r
 
     def login(self, email: str) -> None:

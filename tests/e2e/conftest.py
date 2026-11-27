@@ -1,27 +1,27 @@
+import re
 import socket
 import threading
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import uvicorn
 from playwright.sync_api import Page, sync_playwright
 from sqlalchemy import Engine
 
-from postloop.config import Settings
-from postloop.main import create_app
-from tests.integration.conftest import _wipe, engine  # noqa: F401  (fixture)
+from tests.integration.conftest import _wipe, engine, test_app  # noqa: F401  (fixture)
 
 
 @pytest.fixture
-def base_url(engine: Engine) -> Iterator[str]:  # noqa: F811
+def base_url(engine: Engine, tmp_path: Path) -> Iterator[str]:  # noqa: F811
     """The real app on a free local port, wired to the test database and the fake adapters."""
     _wipe(engine)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    app = create_app(Settings(fake_mode=True, public_base_url=url), engine)
+    app = test_app(engine, tmp_path, url)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -42,3 +42,15 @@ def page() -> Iterator[Page]:
         pg = b.new_page()
         yield pg
         b.close()
+
+
+def sign_in(page: Page, base_url: str, email: str = "inhaber@example.com") -> None:
+    """Logs in through the fake mailbox and creates the workspace "Blumenladen"."""
+    page.goto(f"{base_url}/login")
+    page.fill("input[name=email]", email)
+    page.click("button")
+    page.goto(f"{base_url}/dev/outbox")
+    page.goto(re.search(r"http\S+", page.inner_text("pre")).group())  # type: ignore[union-attr]
+    page.click("button")
+    page.fill("input[name=name]", "Blumenladen")
+    page.click("button")
